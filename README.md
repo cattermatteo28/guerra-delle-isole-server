@@ -263,3 +263,27 @@ prima lettura (account vecchi, impostazioni di default).
   `LATEST_APK_NOTES`. L'app mostra note e pulsante Scarica/installa;
   Android chiede comunque conferma d'installazione. Senza
   `LATEST_APK_URL` nessun download viene offerto.
+
+## Novità v1.62
+- **Stanze dungeon parallele**: massimo 4 giocatori reali
+  contemporaneamente per istanza dello stesso dungeon giornaliero
+  (stessa mappa/seed, fog personale); più giocatori ammessi in
+  guerra. Assegnazione server stabile per giornata e bilanciata
+  (idealmente 2 Aurora + 2 Crepuscolo; il quinto apre la Stanza 2),
+  rientro stesso giorno nella stessa stanza. Presenza, bussola e
+  PvP solo nella stessa stanza; cap visivo 1 alleato + 2 nemici,
+  lobby, classifica e chat di guerra invariati. L'app mostra
+  Stanza N e giocatori presenti x/4.
+
+## Novità v1.63
+- **Versione web iPhone cross-play**: stesso identico client
+  dell'APK servito a **/play** (alias /iphone e /), motore e
+  sprite 100% (sul web gli sprite PokeAPI arrivano dalla CDN,
+  stessi file dell'APK). Safari iPhone: layout touch, safe-area,
+  meta PWA + manifest + icona, Aggiungi alla schermata Home per
+  schermo intero. Salvataggio localStorage del browser separato.
+  Online stesso server: nickname/PIN/codice, stanze dungeon max 4,
+  chat, classifica, marker e PvP con gli Android. Aggiornamento
+  web = ricarica pagina (no-cache); APK invariato con download
+  nativo. `public/play.html` va caricato nel repo insieme a
+  server.js/package.json.

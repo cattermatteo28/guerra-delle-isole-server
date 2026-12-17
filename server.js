@@ -26,14 +26,14 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.62";
+const VERSION = "1.63";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
 const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
 const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
 const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
-  "Stanze dungeon parallele: massimo 4 giocatori reali per istanza.";
+  "Versione web iPhone cross-play a /play, stesso gioco e sprite.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
@@ -832,6 +832,71 @@ function myPvp(war, slotId){
            battle: battle ? battleView(war, battle, slotId) : null };
 }
 
+// ---------- v1.63 versione web iPhone/PWA cross-play ----------
+// Stesso identico client dell'APK (public/play.html = copia byte a
+// byte di android/assets/index.html): motore e sprite 100%, sul web
+// gli sprite PokeAPI arrivano dalla CDN (stessi file dell'APK).
+// Servita same-origin: nickname/PIN/codice, stanze max 4, chat,
+// classifica, marker e PvP con gli Android sullo stesso server.
+const fs163 = require("fs");
+const path163 = require("path");
+let playHtml163 = null;
+function loadPlay163(){
+  if(playHtml163) return playHtml163;
+  try {
+    playHtml163 = fs163.readFileSync(
+      path163.join(__dirname, "public", "play.html"));
+  } catch(e){ playHtml163 = null; }
+  return playHtml163;
+}
+const ICON163 = Buffer.from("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", "base64");
+const MANIFEST163 = JSON.stringify({
+  name: "Pokémon: Guerra delle Isole",
+  short_name: "Guerra Isole",
+  start_url: "/play",
+  scope: "/play",
+  display: "standalone",
+  orientation: "portrait",
+  background_color: "#10182e",
+  theme_color: "#10182e",
+  icons: [{ src: "/play/icon.png", sizes: "512x512",
+            type: "image/png", purpose: "any" }]
+});
+function sendWeb163(res, code, body, type){
+  res.writeHead(code, { "Content-Type": type,
+    "Cache-Control": "no-cache",
+    "Access-Control-Allow-Origin": "*" });
+  res.end(body);
+}
+function handleWeb163(req, res, url){
+  if(req.method !== "GET") return false;
+  if(url.pathname === "/" || url.pathname === "/play" ||
+     url.pathname === "/iphone"){
+    const page = loadPlay163();
+    if(!page){
+      sendWeb163(res, 503,
+        "Versione web non inclusa in questo deploy.",
+        "text/plain; charset=utf-8");
+      return true;
+    }
+    sendWeb163(res, 200, page, "text/html; charset=utf-8");
+    return true;
+  }
+  if(url.pathname === "/play/manifest.webmanifest"){
+    sendWeb163(res, 200, MANIFEST163,
+      "application/manifest+json; charset=utf-8");
+    return true;
+  }
+  if(url.pathname === "/play/icon.png"){
+    res.writeHead(200, { "Content-Type": "image/png",
+      "Cache-Control": "public, max-age=86400",
+      "Access-Control-Allow-Origin": "*" });
+    res.end(ICON163);
+    return true;
+  }
+  return false;
+}
+
 // ---------- HTTP ----------
 const buckets = new Map();
 function rateLimited(ip, bucket, limit){
@@ -868,6 +933,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const parts = url.pathname.split("/").filter(Boolean);
   if(req.method === "OPTIONS") return send(res, 204, {});
+  if(handleWeb163(req, res, url)) return;
   // v1.59: presenza realtime (poll 1s) in bucket separato piu'
   // ampio, cosi' non consuma il budget delle altre richieste.
   const isPresence159 = req.method === "POST" &&
@@ -886,7 +952,8 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, serverVersion: VERSION,
         latestVersion: LATEST_APK_VERSION,
         latestApkUrl: LATEST_APK_URL,
-        notes: LATEST_APK_NOTES });
+        notes: LATEST_APK_NOTES,
+        webVersion: VERSION, webUrl: "/play" });
 
     // POST /wars {name, settings:{dungeonMinutes,dayDeadlineHours},
     //   nickname, pin} -> guerra + account creatore senza slot.
