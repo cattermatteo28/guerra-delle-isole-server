@@ -27289,7 +27289,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.66";
+const APP_VERSION_155 = "1.67";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -29566,6 +29566,50 @@ render = function(){
 };
 const PATCH_V165_DONE = true;
 const PATCH_V166 = true; // mappa grid corretta + Zaino/Squadra vicino D-pad
+
+// PATCH_V167 — dungeon a tutto schermo: camera zoom sul giocatore,
+// niente card informative sotto, solo nome dungeon in header.
+const PATCH_V167 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.textContent=
+ ".dungeon-map167{flex:1 1 auto;min-height:0;position:relative;overflow:hidden;background:radial-gradient(circle at 50% 42%,#24365f,#0d1326 72%)}"+
+ ".dungeon-map167 #map{position:absolute;left:50%;top:50%;margin:0;box-sizing:border-box;flex:none;aspect-ratio:var(--map-ratio165,1.45);width:max(100%,calc((100dvh - 238px)*var(--map-ratio165,1.45)));max-width:none;max-height:none;transform:translate(calc(-100% * var(--camx167,0) / var(--cols167,16)),calc(-100% * var(--camy167,0) / var(--rows167,10)));transition:transform .16s ease}"+
+ ".dungeon-map167.full167 #map{width:min(100%,calc((100dvh - 238px)*var(--map-ratio165,1.45)));transform:translate(-50%,-50%)}"+
+ ".dungeon-map167 #map .tile{aspect-ratio:1;min-width:0;min-height:0;overflow:hidden;font-size:clamp(18px,7vw,34px)}"+
+ ".dungeon-map167.full167 #map .tile{font-size:clamp(11px,3.6vw,18px)}"+
+ ".cam-toggle167{position:absolute;right:8px;top:8px;z-index:8;min-height:38px;padding:6px 10px;border-radius:999px;font-weight:800;background:rgba(13,19,38,.9)}"+
+ ".dungeon-actions167{position:absolute;left:8px;right:64px;bottom:8px;z-index:8;display:flex;gap:6px;flex-wrap:wrap}.dungeon-actions167:empty{display:none}.dungeon-actions167 .row{margin:0}.dungeon-actions167 button{min-height:40px}"+
+ "@media(max-height:620px){.dungeon-map167 #map{width:max(100%,calc((100dvh - 218px)*var(--map-ratio165,1.45)))}.dungeon-map167.full167 #map{width:min(100%,calc((100dvh - 218px)*var(--map-ratio165,1.45)))}}";
+ document.head.appendChild(st);}catch(e){}})();
+function toggleDungeonCam167(){if(!G)return;G.dungeonFull167=!G.dungeonFull167;saveGame(true);render();}
+const _viewExplore167=viewExplore;
+viewExplore=function(){
+ const raw=_viewExplore167(); if(!X||!G)return raw;
+ const found=extractMap165(raw); if(!found)return raw;
+ let rest=found.rest;
+ const head=extractBlock165(rest,'<div class="dungeon-head165">'); rest=head.rest;
+ const controls=extractBlock165(rest,'<div class="dungeon-controls165">'); rest=controls.rest;
+ const actions=[];
+ for(const fn of ["useStairs112(1)","useStairs112(-1)","merchantEvent()"]){
+  const re=new RegExp('<div class="row"[^>]*>(?:(?!</div>)[\\s\\S])*?'+fn.replace(/[()]/g,"\\$&")+'(?:(?!</div>)[\\s\\S])*?</div>');
+  const m=rest.match(re); if(m){actions.push(m[0]);rest=rest.replace(m[0],"");}
+ }
+ const full=!!G.dungeonFull167;
+ // Centro camera clampato: il giocatore resta in vista, la mappa
+ // riempie l'area blu senza deformare le caselle quadrate.
+ const camx=Math.max(0,Math.min(X.W,X.px+.5));
+ const camy=Math.max(0,Math.min(X.H,X.py+.5));
+ const mapHtml=found.map.replace('<div id="map" style="',
+  '<div id="map" style="--cols167:'+X.W+';--rows167:'+X.H+
+  ';--camx167:'+camx+';--camy167:'+camy+';');
+ return '<section class="dungeon165">'+head.block+
+  '<div class="dungeon-map167'+(full?' full167':'')+'">'+mapHtml+
+  '<button class="cam-toggle167" onclick="toggleDungeonCam167()">'+
+  (full?'🔍 Zoom':'🗺️ Intera')+'</button>'+
+  '<div class="dungeon-actions167">'+actions.join("")+'</div></div>'+
+  controls.block+'</section>';
+};
 
 
 // ---------- AVVIO ----------
