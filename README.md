@@ -367,3 +367,7 @@ prima lettura (account vecchi, impostazioni di default).
 - Capsula Abilità rara e canonica: scambia solo le due abilità regolari, mai da/verso la nascosta, non consumata se regolare unica/nascosta; anteprima in Zaino e pulsante nel dettaglio squadra/Box. Trovata resta Capsula il 35% delle volte, max 3 trovate per guerra; mercante errante esclusivo dal giorno 12.
 - Rimossa l'informativa lunga dal Mercato Pokémon.
 - Torneo dei Campioni giorno 30 scrollabile: classi blocco scroll rimosse, touch pan-y, modale attesa stale chiusa, posizione preservata nei sync, pulsante partita sticky.
+
+## Novità v1.75
+
+- Torneo dei Campioni: corretto il rimbalzo dello scroll in alto segnalato offline (e valido anche online). Scroll sul documento invece che su body, overflow-anchor disattivato, posizione catturata da window/scrollingElement/body e preservata attorno a render, timer locali, modali, cambio turno/rientro da battaglia e sync online; niente scrollTo in alto sullo stesso schermo.
