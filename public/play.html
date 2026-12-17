@@ -27289,7 +27289,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.63";
+const APP_VERSION_155 = "1.64";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -28792,6 +28792,204 @@ updateCard155 = function(){
   return html;
 };
 const PATCH_V163_DONE = true;
+
+// =====================================================================
+// PATCH_V164 — Partite pubbliche + scadenze giornata brevi.
+// Online-only, offline invariato. Creazione Pubblica/Privata
+// (default Privata), lista pubbliche entrade senza codice con
+// refresh, join server senza codice solo se pubblica/non piena.
+// Scadenza giornata: 10/20 minuti, 1/2/6/12/24 ore in creazione
+// e modifica creatore (prossimo giorno se guerra avviata).
+// =====================================================================
+const PATCH_V164 = true;
+let publicWars164 = null, publicLoading164 = false,
+    publicError164 = "", publicAuto164 = false;
+const DEADLINE_OPTS164 = [
+  [10/60, "10 minuti"], [20/60, "20 minuti"], [1, "1 ora"],
+  [2, "2 ore"], [6, "6 ore"], [12, "12 ore"], [24, "24 ore"]];
+function deadlineLabel164(hours){
+  const h = Number(hours);
+  if(!Number.isFinite(h) || h <= 0) return "24 ore";
+  if(h < 1) return Math.round(h * 60) + " minuti";
+  return (h === 1 ? "1 ora" : (Math.round(h * 10) / 10) + " ore");
+}
+function deadlineOptionsHtml164(selected){
+  return DEADLINE_OPTS164.map(o =>
+    '<option value="' + o[0] + '"' +
+    (Math.abs(Number(selected) - o[0]) < 0.001 ? " selected" : "") +
+    ">" + o[1] + "</option>").join("");
+}
+function replaceDeadlineSelect164(html, id){
+  const re = new RegExp('(<select id="' + id + '"[^>]*>)[\\s\\S]*?(</select>)');
+  return String(html).replace(re, (m, open, close) => {
+    const sel = m.match(/<option value="([\d.]+)" selected>/);
+    return open + deadlineOptionsHtml164(sel ? sel[1] : 24) + close;
+  });
+}
+function visibilityBadge164(st){
+  return (st && st.visibility === "public")
+    ? "🌍 Partita pubblica" : "🔒 Partita privata";
+}
+function publicWarRow164(w){
+  const state = w.status === "lobby"
+    ? "🏝️ Lobby (non iniziata)" : "⚔️ Giorno " + w.day + "/30";
+  const free = (w.freeFactions || []);
+  return '<div class="card" style="margin:8px 0;padding:10px">' +
+    "<b>🌍 " + esc(w.name || "Guerra di Asteria") + "</b><br>" +
+    '<span class="small">Creatore: <b>' + esc(w.creator || "?") +
+    "</b> · Giocatori reali: <b>" + (w.humanCount || 0) + "/" +
+    (w.maxHumans || 72) + "</b><br>" + state +
+    " · Timer dungeon: " + (w.dungeonMinutes || 10) + " min" +
+    " · Scadenza giornata: " + deadlineLabel164(w.dayDeadlineHours) +
+    (w.dayEndsAt && w.status === "open"
+      ? " (tra " + fmtClock140(w.dayEndsAt - Date.now()) + ")" : "") +
+    "<br>Posti liberi: " + (w.freeSlots != null ? w.freeSlots : "?") +
+    " · Fazioni libere: " + free.length + "/18" +
+    (free.length ? " (" + free.slice(0, 6).map(esc).join(", ") +
+      (free.length > 6 ? "…" : "") + ")" : "") + "</span>" +
+    '<button class="btn-acc" style="width:100%;padding:12px;' +
+    'margin-top:8px" ' + (w.full ? "disabled" : "") +
+    ' onclick="joinPublic164(' + JSON.stringify(String(w.warId)) +
+    ')">' + (w.full ? "⛔ Partita piena" : "⚔️ Entra senza codice") +
+    "</button></div>";
+}
+function publicWarsCard164(){
+  let inner = "";
+  if(publicLoading164)
+    inner = '<p class="mut">Caricamento partite pubbliche… ' +
+      "(il server gratuito può metterci ~1 minuto a svegliarsi)</p>";
+  else if(publicError164)
+    inner = '<p class="mut">Lista non caricata: ' +
+      esc(publicError164) + "</p>";
+  else if(!publicWars164)
+    inner = '<p class="mut">Premi Aggiorna per vedere le partite ' +
+      "pubbliche aperte.</p>";
+  else if(!publicWars164.length)
+    inner = '<p class="mut">Nessuna partita pubblica aperta ora. ' +
+      "Creane una pubblica qui sopra!</p>";
+  else inner = publicWars164.map(publicWarRow164).join("");
+  return '<div class="card"><h3>🌍 Partite pubbliche</h3>' +
+    '<p class="small mut">Entra senza codice invito: servono solo ' +
+    "nickname e PIN qui sopra, poi scegli fazione e starter. " +
+    "Le partite private non compaiono mai in questa lista.</p>" +
+    inner +
+    '<button class="btn-blue" style="width:100%;padding:12px" ' +
+    'onclick="refreshPublic164(true)">🔄 Aggiorna lista</button></div>';
+}
+async function refreshPublic164(manual){
+  if(publicLoading164) return publicWars164;
+  publicLoading164 = true; publicError164 = "";
+  if(screen === "online140") render();
+  try {
+    ensureServerUrl154();
+    const out = await fetch140("/wars/public");
+    publicWars164 = out.wars || [];
+  } catch(e){
+    publicError164 = e.message;
+    if(manual) toast("🌍 Lista pubbliche non caricata: " + e.message);
+  } finally {
+    publicLoading164 = false;
+    if(screen === "online140") render();
+  }
+  return publicWars164;
+}
+async function joinPublic164(warId, opts){
+  opts = opts || {};
+  const inp = loginInputs140(opts);
+  if(!inp.nickname || !inp.pin){
+    toast("🌐 Servono nickname e PIN per entrare."); return false; }
+  if(slot139 !== "online") switchSlot139("online");
+  patchCfg140({ url: inp.url, nick: inp.nickname, token: null,
+    warId: null, slotId: null, invite: null, queue: [],
+    chat140: [], chatSince140: 0, lastRead140: {}, ghosts: [],
+    lastState: null, presence140: [], creator: false });
+  try {
+    const out = await fetch140("/wars/join-public",
+      { warId: warId, nickname: inp.nickname, pin: inp.pin });
+    toast(out.recovered ? "🌐 Account recuperato."
+      : "🌍 Sei entrato nella partita pubblica!");
+    return afterAuth140(out, opts.legacyFaction);
+  } catch(e){
+    toast("🌍 Ingresso fallito: " + e.message);
+    refreshPublic164(false);
+    return false;
+  }
+}
+// Creazione: visibilità scelta in UI (default privata) iniettata
+// nel body POST /wars senza toccare il login v1.40.
+let pendingVisibility164 = null;
+const _fetch164 = fetch140;
+fetch140 = function(path, body){
+  if(path === "/wars" && body && pendingVisibility164)
+    body = Object.assign({}, body,
+      { visibility: pendingVisibility164 });
+  return _fetch164(path, body);
+};
+const _loginCreate164 = loginCreate140;
+loginCreate140 = async function(opts){
+  opts = opts || {};
+  pendingVisibility164 = opts.visibility ||
+    elVal140("onl164-visibility") || "private";
+  try { return await _loginCreate164(opts); }
+  finally { pendingVisibility164 = null; }
+};
+// Vista accesso: scelta Pubblica/Privata, scadenze brevi, lista.
+const _viewOnline140_164 = viewOnline140;
+viewOnline140 = function(){
+  let html = _viewOnline140_164();
+  html = replaceDeadlineSelect164(html, "onl140-day-deadline");
+  html = html.replace("🏝️ Crea una guerra privata",
+    "🏝️ Crea una guerra");
+  html = html.replace('<label class="small">Timer dungeon</label>',
+    '<label class="small">Visibilità partita</label>' +
+    '<select id="onl164-visibility" style="width:100%;padding:10px">' +
+    '<option value="private" selected>🔒 Privata — solo con codice invito</option>' +
+    '<option value="public">🌍 Pubblica — chiunque può entrare dalla lista</option>' +
+    "</select>" +
+    '<p class="small mut">Pubblica: compare nella lista qui sotto ' +
+    "e si entra senza codice. Privata: mai in lista, serve il codice.</p>" +
+    '<label class="small">Timer dungeon</label>');
+  const titleBtn = '<div class="menu"><button onclick="go(\'titolo\')">';
+  const idx = html.lastIndexOf(titleBtn);
+  html = idx >= 0
+    ? html.slice(0, idx) + publicWarsCard164() + html.slice(idx)
+    : html + publicWarsCard164();
+  if(!publicAuto164 && publicWars164 === null && !publicLoading164){
+    publicAuto164 = true;
+    setTimeout(function(){ refreshPublic164(false); }, 0);
+  }
+  return html;
+};
+// Hub creatore: scadenze brevi + etichetta leggibile + visibilità.
+const _viewOnlineHub164 = viewOnlineHub140;
+viewOnlineHub140 = function(){
+  let html = _viewOnlineHub164();
+  html = replaceDeadlineSelect164(html, "hub140-day-deadline");
+  const st = cfg140().lastState || {};
+  html = html.replace(/(<b>Scadenza giornata:<\/b> )[\d.]+ h/,
+    "$1" + deadlineLabel164(st.settings &&
+      st.settings.dayDeadlineHours));
+  if(st.pendingSettings)
+    html = html.replace(/(Dalla prossima giornata: \d+ min \/ )[\d.]+ h/,
+      "$1" + deadlineLabel164(st.pendingSettings.dayDeadlineHours));
+  html = html.replace("<p><b>Timer dungeon:</b>",
+    "<p><b>" + visibilityBadge164(st) + "</b></p>" +
+    "<p><b>Timer dungeon:</b>");
+  return html;
+};
+const _viewLobby164 = viewLobby155;
+viewLobby155 = function(){
+  let html = _viewLobby164();
+  const st = warState155();
+  html = html.replace("<p>La guerra <b>non è ancora iniziata</b>",
+    "<p><b>" + visibilityBadge164(st) + "</b>" +
+    (st.visibility === "public"
+      ? " — altri giocatori possono entrare dalla lista pubbliche " +
+        "senza codice." : " — si entra solo con il codice invito.") +
+    "</p><p>La guerra <b>non è ancora iniziata</b>");
+  return html;
+};
+const PATCH_V164_DONE = true;
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
