@@ -287,3 +287,20 @@ prima lettura (account vecchi, impostazioni di default).
   web = ricarica pagina (no-cache); APK invariato con download
   nativo. `public/play.html` va caricato nel repo insieme a
   server.js/package.json.
+
+## Novità v1.64
+- **Partite pubbliche**: alla creazione scelta Pubblica/Privata
+  (default Privata). `GET /wars/public` elenca solo le pubbliche
+  in lobby o in corso (nome, creatore, giocatori reali, stato/
+  giorno, timer dungeon, scadenza giornata, posti e fazioni
+  libere; mai codice invito o dati account).
+  `POST /wars/join-public {warId, nickname, pin}` entra senza
+  codice solo se pubblica, non finita e non piena (72 posti);
+  le private non sono mai in lista e restano solo con codice.
+  Lobby e Avvia guerra del creatore invariati, late join coerente.
+  Rate limit dedicato lista/join pubbliche.
+- **Scadenze giornata brevi**: 10 minuti, 20 minuti, 1 ora oltre
+  a 2/6/12/24 ore, in creazione e nella modifica del creatore
+  (vale dal prossimo giorno se la guerra è avviata). Countdown
+  in hub/lobby; avanzamento automatico quando tutti finiscono
+  invariato. Web iPhone /play aggiornato allo stesso client.

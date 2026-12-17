@@ -26,14 +26,14 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.63";
+const VERSION = "1.64";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
 const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
 const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
 const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
-  "Versione web iPhone cross-play a /play, stesso gioco e sprite.";
+  "Partite pubbliche senza codice e scadenze giornata da 10 minuti.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
@@ -212,6 +212,8 @@ function ensureWar(war){
   war.pendingSettings = war.pendingSettings
     ? sanitizeSettings(war.pendingSettings, war.settings) : null;
   if(war.creatorSlotId === undefined) war.creatorSlotId = null;
+  // v1.64: guerre vecchie = private (mai in lista pubblica).
+  war.visibility = war.visibility === "public" ? "public" : "private";
   if(!Number.isInteger(war.dungeonSeed))
     war.dungeonSeed = crypto.randomInt(1, 2147483647);
   if(!war.finishedBy || typeof war.finishedBy !== "object")
@@ -260,7 +262,7 @@ function ensureWar(war){
 loadDb(); // default immediato; initStorage() ricarica se Mongo
 
 // ---------- guerra ----------
-function createWar(name, dayLengthHours, settingsInput){
+function createWar(name, dayLengthHours, settingsInput, visibility){
   // Compat: createWar(name, ore) v1.39 oppure settings esplicite.
   if(dayLengthHours && typeof dayLengthHours === "object" &&
      !settingsInput) settingsInput = dayLengthHours;
@@ -288,6 +290,7 @@ function createWar(name, dayLengthHours, settingsInput){
     id: "war-" + rnd(6), invite: inviteCode(),
     name: String(name || "Guerra di Asteria").slice(0, 60),
     createdAt: now, day: 1, status: "lobby", startedAt: null,
+    visibility: visibility === "public" ? "public" : "private",
     settings, pendingSettings: null, creatorSlotId: null,
     dungeonSeed: crypto.randomInt(1, 2147483647),
     dayLengthHours: settings.dayDeadlineHours,
@@ -518,6 +521,7 @@ function publicState(war, mySlotId){
     String(a.nick).localeCompare(String(b.nick)));
   return {
     warId: war.id, name: war.name, day: war.day, version: VERSION,
+    visibility: war.visibility || "private",
     lobby: war.status === "lobby", startedAt: war.startedAt || null,
     lobbyPlayers,
     status: war.status, dayLengthHours: war.dayLengthHours,
@@ -708,6 +712,91 @@ function authPlayer(war, req){
 }
 // L'account vero (mutabile) dietro la copia restituita da authPlayer.
 const realAccount = (war, me) => war.accounts[me.tokenHash];
+// ---------- v1.64 partite pubbliche + scadenze brevi ----------
+// Lista pubblica: solo guerre public in lobby/open non finite.
+// Nessun dato sensibile: niente invite, token, PIN o account.
+// Posti = slot non-capo liberi (72 = 18 fazioni x 4).
+const MAX_HUMANS164 = 72;
+function freeSlots164(war){
+  return war.slots.filter(x => !x.leader && x.kind === "npc");
+}
+function publicWarSummary164(war){
+  ensureWar(war);
+  const free = freeSlots164(war);
+  const creator = Object.values(war.accounts)
+    .find(a => a.creator);
+  return {
+    warId: war.id, name: war.name,
+    creator: creator ? creator.nick : null,
+    status: war.status, day: war.day,
+    humanCount: war.slots.filter(x => x.kind === "player").length,
+    maxHumans: MAX_HUMANS164,
+    freeSlots: free.length, full: free.length === 0,
+    freeFactions: TYPES.filter(t =>
+      free.some(x => x.faction === t)),
+    dungeonMinutes: war.settings.dungeonMinutes,
+    dayDeadlineHours: war.settings.dayDeadlineHours,
+    dayEndsAt: dayEndsAt(war),
+    createdAt: war.createdAt
+  };
+}
+function listPublicWars164(){
+  return Object.values(DB.wars).map(ensureWar)
+    .filter(w => w.visibility === "public" &&
+      ["lobby", "open"].includes(w.status))
+    .sort((a, b) => (a.status === b.status
+      ? b.createdAt - a.createdAt
+      : a.status === "lobby" ? -1 : 1))
+    .slice(0, 50).map(publicWarSummary164);
+}
+// Join condiviso codice/pubblica: stessa logica account/slot,
+// recupero nickname+PIN e late join coerenti con la lobby.
+function joinWar164(war, b, res){
+  ensureWar(war);
+  if(!["lobby", "open"].includes(war.status))
+    return send(res, 409, { error: "guerra-chiusa" });
+  const nick = String(b.nickname || "").trim().slice(0, 24);
+  const pin = String(b.pin || "");
+  if(!validNickPin164(nick, pin))
+    return send(res, 400, { error: "nickname-o-pin" });
+  const hasFaction = b.faction != null && b.faction !== "";
+  if(hasFaction && !TYPES.includes(b.faction))
+    return send(res, 400, { error: "fazione" });
+  const found = findAccount(war, nick);
+  if(found){
+    const { account } = found;
+    if(hashPin(pin, account.pinSalt) !== account.pinHash)
+      return send(res, 401, { error: "pin-errato" });
+    if(hasFaction && !account.slotId &&
+       !war.slots.some(x => x.faction === b.faction &&
+         !x.leader && x.kind === "npc"))
+      return send(res, 409, { error: "fazione-piena" });
+    const token = issueToken(war, account, found.hash);
+    if(hasFaction && !account.slotId)
+      assignSlot(war, account, b.faction);
+    saveDb();
+    return send(res, 200, { warId: war.id, token,
+      invite: war.invite,
+      slotId: account.slotId || null, recovered: true,
+      creator: !!account.creator,
+      state: publicState(war, account.slotId) });
+  }
+  if(freeSlots164(war).length === 0)
+    return send(res, 409, { error: "guerra-piena" });
+  if(hasFaction && !war.slots.some(x => x.faction === b.faction &&
+       !x.leader && x.kind === "npc"))
+    return send(res, 409, { error: "fazione-piena" });
+  const { account, token } = createAccount(war, nick, pin, false);
+  if(hasFaction) assignSlot(war, account, b.faction);
+  saveDb();
+  return send(res, 201, { warId: war.id, token,
+    invite: war.invite,
+    slotId: account.slotId || null, recovered: false,
+    creator: false, state: publicState(war, account.slotId) });
+}
+const validNickPin164 = (nick, pin) =>
+  nick.length >= 2 && pin.length >= 4;
+
 
 // ---------- chat ----------
 function chatKeysFor(war, slot){
@@ -938,9 +1027,11 @@ const server = http.createServer(async (req, res) => {
   // ampio, cosi' non consuma il budget delle altre richieste.
   const isPresence159 = req.method === "POST" &&
     /^\/wars\/[^/]+\/presence$/.test(url.pathname);
+  const isPublic164 = url.pathname === "/wars/public" ||
+    url.pathname === "/wars/join-public";
   if(rateLimited(req.socket.remoteAddress || "?",
-       isPresence159 ? "presence" : "std",
-       isPresence159 ? 600 : 120))
+       isPresence159 ? "presence" : isPublic164 ? "public164" : "std",
+       isPresence159 ? 600 : isPublic164 ? 60 : 120))
     return send(res, 429, { error: "rate-limit" });
   try {
     catchUpDays();
@@ -969,7 +1060,9 @@ const server = http.createServer(async (req, res) => {
         dungeonMinutes: b.dungeonMinutes,
         dayDeadlineHours: b.dayDeadlineHours != null
           ? b.dayDeadlineHours : b.dayLengthHours };
-      const war = createWar(b.name, b.dayLengthHours, settings);
+      const war = createWar(b.name, b.dayLengthHours, settings,
+        b.visibility === "public" || b.public === true
+          ? "public" : "private");
       if(!hasAccount)
         return send(res, 201, { warId: war.id, invite: war.invite,
           state: publicState(war, null) });
@@ -978,6 +1071,21 @@ const server = http.createServer(async (req, res) => {
       return send(res, 201, { warId: war.id, invite: war.invite,
         token, creator: true, slotId: null,
         state: publicState(war, null) });
+    }
+// GET /wars/public — v1.64 lista partite pubbliche entrade
+    // senza codice (private mai elencate, niente dati sensibili).
+    if(req.method === "GET" && url.pathname === "/wars/public")
+      return send(res, 200, { wars: listPublicWars164() });
+    // POST /wars/join-public {warId, nickname, pin} — senza
+    // codice, solo se pubblica, non finita e non piena.
+    if(req.method === "POST" && url.pathname === "/wars/join-public"){
+      const b = await readBody(req);
+      const war = DB.wars[String(b.warId || "")];
+      if(!war) return send(res, 404, { error: "guerra-non-trovata" });
+      ensureWar(war);
+      if(war.visibility !== "public")
+        return send(res, 403, { error: "guerra-privata" });
+      return joinWar164(war, b, res);
     }
     // POST /wars/join {invite, nickname, pin, faction?}
     // Con faction: assegnazione immediata (v1.39). Senza: account
@@ -988,43 +1096,7 @@ const server = http.createServer(async (req, res) => {
       const war = Object.values(DB.wars)
         .find(w => w.invite === String(b.invite || "").toUpperCase());
       if(!war) return send(res, 404, { error: "invite-non-valido" });
-      ensureWar(war);
-      if(!["lobby", "open"].includes(war.status))
-        return send(res, 409, { error: "guerra-chiusa" });
-      const nick = String(b.nickname || "").trim().slice(0, 24);
-      const pin = String(b.pin || "");
-      if(!validNickPin(nick, pin))
-        return send(res, 400, { error: "nickname-o-pin" });
-      const hasFaction = b.faction != null && b.faction !== "";
-      if(hasFaction && !TYPES.includes(b.faction))
-        return send(res, 400, { error: "fazione" });
-      const found = findAccount(war, nick);
-      if(found){
-        const { account } = found;
-        if(hashPin(pin, account.pinSalt) !== account.pinHash)
-          return send(res, 401, { error: "pin-errato" });
-        if(hasFaction && !account.slotId &&
-           !war.slots.some(s => s.faction === b.faction &&
-             !s.leader && s.kind === "npc"))
-          return send(res, 409, { error: "fazione-piena" });
-        const token = issueToken(war, account, found.hash);
-        if(hasFaction && !account.slotId)
-          assignSlot(war, account, b.faction);
-        saveDb();
-        return send(res, 200, { warId: war.id, token,
-          slotId: account.slotId || null, recovered: true,
-          creator: !!account.creator,
-          state: publicState(war, account.slotId) });
-      }
-      if(hasFaction && !war.slots.some(s => s.faction === b.faction &&
-           !s.leader && s.kind === "npc"))
-        return send(res, 409, { error: "fazione-piena" });
-      const { account, token } = createAccount(war, nick, pin, false);
-      if(hasFaction) assignSlot(war, account, b.faction);
-      saveDb();
-      return send(res, 201, { warId: war.id, token,
-        slotId: account.slotId || null, recovered: false,
-        creator: false, state: publicState(war, account.slotId) });
+      return joinWar164(war, b, res);
     }
 
     if(parts[0] === "wars" && parts[1]){
@@ -1611,4 +1683,5 @@ module.exports = { server, createWar, startWar, advanceDay, totals,
   ensureWar, sanitizeSettings, publicState, dungeonVisibleIds,
   ensureDungeonRooms162, assignDungeonRoom162, dungeonRoomInfo162,
   DUNGEON_MAX_ALLY, DUNGEON_MAX_ENEMY, DUNGEON_ROOM_CAPACITY,
+  listPublicWars164, publicWarSummary164, MAX_HUMANS164,
   _db: () => DB, _storageMode: () => storageMode };
