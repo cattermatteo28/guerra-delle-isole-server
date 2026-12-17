@@ -335,3 +335,7 @@ prima lettura (account vecchi, impostazioni di default).
 ## Novità v1.68
 
 - Zoom dungeon ridotto a misura intermedia dopo lo screenshot Foresta Antica: caselle target 48-56px su telefoni 360-430px, più contesto intorno al giocatore e mappa che riempie l'area senza tile giganti. Toggle Intera/Zoom e controlli Squadra/frecce/Zaino invariati.
+
+## Novità v1.69
+
+- Allenatori statici coerenti: nome, classe, dialogo e pronome dello stesso genere (anche salvataggi esistenti). Sfida obbligatoria una volta avvistati, senza pedaggio né rinvio; squadra segreta con solo numero di Pokémon e stemma alleanza ben visibile. Colosso invariato e aggirabile.
