@@ -3625,7 +3625,7 @@ function startExploration(){
   // mai dopo una battaglia, mai al caricamento del salvataggio.
   let kitMsg="🎒 EsploraKit già ricaricato oggi: nessuna nuova ricarica.";
   if(G.kitRefilledForDay!==G.day){
-    const kitItems=KIT_CONTENTS[G.kit].concat(G.day>=13?[["pozione",1]]:[]);
+    const kitItems=KIT_CONTENTS[G.kit].slice();
     for(const c of kitItems) addItem(c[0],c[1]);
     G.kitRefilledForDay=G.day;
     kitMsg="🎒 EsploraKit ricaricato: "+kitItems.map(c=>getItem(c[0]).nome+" ×"+c[1]).join(", ");
@@ -27289,7 +27289,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.69";
+const APP_VERSION_155 = "1.70";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -29790,6 +29790,521 @@ legend153 = function(){
         "nome, classe, fazione, dialogo e anteprima squadra; ti avvista in linea retta entro 2 caselle. Ricompense extra o pedaggio.",
         "nome e classe coerenti, stemma alleanza e fazione; squadra segreta. Se ti avvista entro 2 caselle la sfida è obbligatoria, senza pedaggio.");
   }catch(e){}
+};
+
+// PATCH_V170 — Economia credibile: niente bonus EsploraKit gratuiti,
+// Mentine rare, descrizione effetto per ogni mossa.
+// 1) EsploraKit: rimossi +Pozione/+Poké Ball (v1.57), +Superpozione
+// (v1.61) e Pozione extra dal giorno 13. Resta la ricarica base del
+// livello posseduto; i potenziamenti si comprano in negozio (livelli
+// 1-7, prezzi e contenuti mostrati). Oggetti già ricevuti NON confiscati.
+const PATCH_V170 = true;
+kitExtra157 = function(){ return false; };
+kitExtra161 = function(){ return false; };
+const _loadGame170 = loadGame;
+loadGame = function(){
+  const r = _loadGame170.apply(this, arguments);
+  if(r && G){ delete G.kitExtra157Day; delete G.kitExtra161Day; }
+  return r;
+};
+// Negozio: tabella livelli/prezzi/contenuti chiara.
+kitCardHtml114 = function(){
+  const next = G.kit < 7 ? KIT_COSTS[G.kit] : null;
+  let rows = "";
+  for(let lv=1; lv<=7; lv++){
+    const contents = KIT_CONTENTS[lv]
+      .map(c=>getItem(c[0]).nome+" ×"+c[1]).join(", ");
+    const price = lv===1 ? "base"
+      : fmt(KIT_COSTS[lv-1])+" ₽ per salire dal livello "+(lv-1);
+    rows += '<div class="kv"><span>'+(lv===G.kit?"▶ ":"")+
+      "Livello "+lv+(lv===G.kit?" (tuo)":"")+"<br><span class=\"small mut\">"+
+      contents+"</span></span><span class=\"small\">"+price+"</span></div>";
+  }
+  return '<div class="card"><h3>🎒 EsploraKit livello ' + G.kit + "</h3>" +
+    '<p class="mut">Ricarica una sola volta al giorno, alla prima ' +
+    "esplorazione (mai dai menu), solo con il contenuto del livello " +
+    "posseduto: nessun bonus gratuito. I livelli superiori si " +
+    "sbloccano comprandoli qui con fatica e denaro.</p>" + rows +
+    (next
+      ? '<button class="btn-blue" ' + (G.money < next ? "disabled" : "") +
+        ' onclick="upgradeKit()">⬆️ Migliora al livello ' + (G.kit + 1) +
+        " (" + fmt(next) + " ₽)</button>" +
+        (G.money < next ? ' <span class="small mut">Denaro insufficiente</span>' : "")
+      : "<b>Livello massimo raggiunto!</b>") + "</div>";
+};
+// 2) Mentine più rare. Prima: forziere 10%, missione giorno>=14
+// 50%/giorno, mercante esclusivo, boss/eventi frequenti (anche 2 al
+// giorno 3). Ora: ogni Mentina trovata (non comprata) ha solo 25%
+// di restare Mentina, altrimenti diventa Pepita; massimo 2 trovate
+// per guerra; via dal mercante; prezzo 45.000 ₽. Resta ottenibile.
+if(ITEMS.mentina){ ITEMS.mentina.prezzo = 45000;
+  ITEMS.mentina.desc = "Cambia l'effetto della natura di un Pokémon. Oggetto raro."; }
+const _merchantPools170 = merchantPools113;
+merchantPools113 = function(day){
+  const pools = _merchantPools170(day);
+  pools.exclusive = pools.exclusive.filter(id=>id!=="mentina");
+  return pools;
+};
+let _buying170 = false;
+const _buyItem170 = buyItem;
+buyItem = function(id){
+  _buying170 = true;
+  try{ return _buyItem170.apply(this, arguments); }
+  finally{ _buying170 = false; }
+};
+const _addItem170 = addItem;
+addItem = function(id, n){
+  if(id==="mentina" && n>0 && !_buying170 && G){
+    let kept = 0;
+    for(let i=0;i<n;i++){
+      G.mentinaFound170 = G.mentinaFound170 || 0;
+      if(G.mentinaFound170 < 2 && Math.random() < 0.25){
+        G.mentinaFound170++; kept++;
+      } else {
+        _addItem170("pepita", 1);
+      }
+    }
+    if(kept) _addItem170("mentina", kept);
+    return;
+  }
+  return _addItem170.apply(this, arguments);
+};
+// 3) Descrizione effetto mossa ovunque: generata dai meta reali
+// dell'engine (MOVE_META) + speciali uniche. MT nello Zaino,
+// dettaglio squadra/Box, battaglia, Pokédex, impara/dimentica.
+const MOVE_SPECIAL_DESC170 = {
+  "mimic":"Copia l'ultima mossa usata dal bersaglio e la usa al suo posto.",
+  "transform":"Si trasforma nel bersaglio copiandone specie, mosse e statistiche.",
+  "sketch":"Copia per sempre l'ultima mossa usata dal bersaglio.",
+  "metronome":"Usa una mossa casuale tra quasi tutte quelle esistenti.",
+  "mirror-move":"Ripete l'ultima mossa usata dal bersaglio.",
+  "copycat":"Ripete l'ultima mossa usata in campo.",
+  "me-first":"Anticipa e usa più forte la mossa d'attacco del bersaglio.",
+  "assist":"Usa una mossa casuale di un compagno di squadra.",
+  "sleep-talk":"Mentre dorme, usa una delle proprie mosse a caso.",
+  "snore":"Attacca solo mentre dorme e può far tentennare.",
+  "rest":"Si addormenta per 2 turni e recupera tutti i PS e gli stati.",
+  "substitute":"Crea un sostituto con 1/4 dei PS che assorbe gli attacchi.",
+  "protect":"Si protegge da quasi tutte le mosse in questo turno.",
+  "detect":"Si protegge da quasi tutte le mosse in questo turno.",
+  "endure":"Resiste in questo turno restando con almeno 1 PS.",
+  "focus-energy":"Aumenta molto la probabilità di colpi critici.",
+  "haze":"Annulla tutte le variazioni di statistica in campo.",
+  "mist":"Per 5 turni la squadra non subisce cali di statistica.",
+  "safeguard":"Per 5 turni protegge la squadra dagli stati alterati.",
+  "reflect":"Per 5 turni dimezza i danni fisici alla squadra.",
+  "light-screen":"Per 5 turni dimezza i danni speciali alla squadra.",
+  "aurora-veil":"Con la neve, per 5 turni riduce i danni alla squadra.",
+  "tailwind":"Per 4 turni raddoppia la Velocità della squadra.",
+  "trick-room":"Per 5 turni i più lenti attaccano per primi.",
+  "gravity":"Per 5 turni tutti sono a terra e le mosse sono più precise.",
+  "sunny-day":"Chiama il sole per 5 turni: Fuoco più forte, Acqua più debole.",
+  "rain-dance":"Chiama la pioggia per 5 turni: Acqua più forte, Fuoco più debole.",
+  "sandstorm":"Chiama una tempesta di sabbia per 5 turni.",
+  "hail":"Chiama la grandine per 5 turni.",
+  "snowscape":"Chiama la neve per 5 turni: Difesa dei Ghiaccio aumentata.",
+  "electric-terrain":"Crea il Campo Elettrico per 5 turni.",
+  "grassy-terrain":"Crea il Campo Erboso per 5 turni e cura chi è a terra.",
+  "misty-terrain":"Crea il Campo Nebbioso per 5 turni.",
+  "psychic-terrain":"Crea il Campo Psichico per 5 turni.",
+  "stealth-rock":"Sparge rocce che feriscono chi entra in campo.",
+  "spikes":"Sparge punte che feriscono chi entra a terra.",
+  "toxic-spikes":"Sparge punte velenose che avvelenano chi entra a terra.",
+  "sticky-web":"Una ragnatela rallenta chi entra in campo.",
+  "rapid-spin":"Libera il campo da trappole e aumenta la Velocità.",
+  "defog":"Rimuove trappole e schermi dal campo.",
+  "court-change":"Scambia gli effetti di campo tra le due parti.",
+  "roar":"Costringe il bersaglio a lasciare il campo.",
+  "whirlwind":"Costringe il bersaglio a lasciare il campo.",
+  "dragon-tail":"Danneggia e costringe il bersaglio a lasciare il campo.",
+  "circle-throw":"Danneggia e costringe il bersaglio a lasciare il campo.",
+  "u-turn":"Attacca e poi si ritira scambiandosi con un compagno.",
+  "volt-switch":"Attacca e poi si ritira scambiandosi con un compagno.",
+  "flip-turn":"Attacca e poi si ritira scambiandosi con un compagno.",
+  "baton-pass":"Si ritira passando variazioni e sostituto al compagno.",
+  "parting-shot":"Abbassa Attacco e Att. Sp. del bersaglio e si ritira.",
+  "teleport":"Si ritira dal campo; contro i selvatici permette la fuga.",
+  "splash":"Non succede nulla: solo un tonfo.",
+  "celebrate":"Festeggia. Nessun effetto in battaglia.",
+  "hold-hands":"Tiene per mano il compagno. Nessun effetto in battaglia.",
+  "happy-hour":"Festeggia: raddoppia il denaro vinto.",
+  "pay-day":"Attacca e sparge monete: denaro extra a fine battaglia.",
+  "thief":"Attacca e ruba lo strumento tenuto dal bersaglio.",
+  "covet":"Attacca e ruba lo strumento tenuto dal bersaglio.",
+  "trick":"Scambia il proprio strumento con quello del bersaglio.",
+  "switcheroo":"Scambia il proprio strumento con quello del bersaglio.",
+  "knock-off":"Attacca e fa cadere lo strumento del bersaglio.",
+  "fling":"Lancia il proprio strumento contro il bersaglio.",
+  "bestow":"Dona il proprio strumento al bersaglio.",
+  "recycle":"Recupera lo strumento usato o consumato.",
+  "false-swipe":"Lascia sempre il bersaglio con almeno 1 PS.",
+  "hold-back":"Lascia sempre il bersaglio con almeno 1 PS.",
+  "endeavor":"Porta i PS del bersaglio al livello dei propri.",
+  "pain-split":"Divide equamente i PS tra chi la usa e il bersaglio.",
+  "super-fang":"Dimezza i PS attuali del bersaglio.",
+  "natures-madness":"Dimezza i PS attuali del bersaglio.",
+  "ruination":"Dimezza i PS attuali del bersaglio.",
+  "seismic-toss":"Danno pari al livello di chi la usa.",
+  "night-shade":"Danno pari al livello di chi la usa.",
+  "dragon-rage":"Infligge sempre 40 PS di danno.",
+  "sonic-boom":"Infligge sempre 20 PS di danno.",
+  "psywave":"Danno variabile in base al livello.",
+  "counter":"Restituisce il doppio del danno fisico subito.",
+  "mirror-coat":"Restituisce il doppio del danno speciale subito.",
+  "metal-burst":"Restituisce il danno subito maggiorato.",
+  "bide":"Incassa per 2 turni e restituisce il doppio.",
+  "destiny-bond":"Se cade in questo turno, trascina con sé l'attaccante.",
+  "grudge":"Se cade, azzera i PP della mossa che lo ha sconfitto.",
+  "perish-song":"Chi la sente cade dopo 3 turni se resta in campo.",
+  "heal-bell":"Cura gli stati di tutta la squadra.",
+  "aromatherapy":"Cura gli stati di tutta la squadra.",
+  "refresh":"Cura il proprio stato alterato.",
+  "wish":"Nel turno successivo recupera metà PS.",
+  "healing-wish":"Cade e cura completamente il compagno che entra.",
+  "lunar-dance":"Cade e cura completamente il compagno che entra.",
+  "memento":"Cade e abbassa molto Attacco e Att. Sp. del bersaglio.",
+  "explosion":"Esplode con danni enormi e cade esausto.",
+  "self-destruct":"Esplode con danni enormi e cade esausto.",
+  "misty-explosion":"Esplode con danni enormi e cade esausto.",
+  "final-gambit":"Cade infliggendo danno pari ai propri PS rimasti.",
+  "endeavor":"Porta i PS del bersaglio al livello dei propri.",
+  "leech-seed":"Pianta semi che ogni turno drenano PS al bersaglio.",
+  "ingrain":"Radici: recupera PS ogni turno ma non può ritirarsi.",
+  "aqua-ring":"Un velo d'acqua recupera PS ogni turno.",
+  "curse":"Effetto diverso se chi la usa è Spettro: maledice il bersaglio.",
+  "nightmare":"Ogni turno ferisce il bersaglio addormentato.",
+  "dream-eater":"Drena i PS di un bersaglio addormentato.",
+  "belly-drum":"Dimezza i propri PS e massimizza l'Attacco.",
+  "fillet-away":"Riduce i PS e aumenta molto Attacco, Att. Sp. e Velocità.",
+  "shed-tail":"Crea un sostituto e si ritira scambiandosi.",
+  "revival-blessing":"Rianima un compagno esausto con metà PS.",
+  "pollen-puff":"Danneggia il nemico o cura il compagno.",
+  "life-dew":"Recupera PS a sé e ai compagni.",
+  "jungle-healing":"Recupera PS e cura gli stati della squadra.",
+  "floral-healing":"Recupera PS al bersaglio, di più sul Campo Erboso.",
+  "heal-pulse":"Recupera metà PS del bersaglio.",
+  "strength-sap":"Abbassa l'Attacco del bersaglio e recupera PS.",
+  "obstruct":"Si protegge e abbassa molto la Difesa di chi tocca.",
+  "kings-shield":"Si protegge e abbassa l'Attacco di chi tocca.",
+  "spiky-shield":"Si protegge e ferisce chi tocca.",
+  "baneful-bunker":"Si protegge e avvelena chi tocca.",
+  "silk-trap":"Si protegge e rallenta chi tocca.",
+  "burning-bulwark":"Si protegge e scotta chi tocca.",
+  "wide-guard":"Protegge la squadra dalle mosse a bersaglio multiplo.",
+  "quick-guard":"Protegge la squadra dalle mosse con priorità.",
+  "follow-me":"Attira su di sé gli attacchi nemici.",
+  "rage-powder":"Attira su di sé gli attacchi nemici.",
+  "helping-hand":"Aumenta la potenza della mossa del compagno.",
+  "coaching":"Aumenta Attacco e Difesa del compagno.",
+  "after-you":"Fa agire subito dopo il bersaglio.",
+  "quash":"Fa agire per ultimo il bersaglio.",
+  "ally-switch":"Scambia posizione con il compagno.",
+  "instruct":"Fa ripetere subito l'ultima mossa del bersaglio.",
+  "encore":"Costringe il bersaglio a ripetere l'ultima mossa.",
+  "disable":"Impedisce al bersaglio di usare l'ultima mossa.",
+  "taunt":"Provoca: il bersaglio può usare solo mosse d'attacco.",
+  "torment":"Impedisce di usare due volte di fila la stessa mossa.",
+  "imprison":"Blocca le mosse comuni con chi la usa.",
+  "heal-block":"Impedisce cure e drenaggi per alcuni turni.",
+  "embargo":"Impedisce l'uso degli strumenti tenuti.",
+  "magic-room":"Per 5 turni gli strumenti tenuti non funzionano.",
+  "wonder-room":"Per 5 turni Difesa e Dif. Sp. si scambiano.",
+  "power-trick":"Scambia il proprio Attacco con la Difesa.",
+  "power-swap":"Scambia le variazioni di Attacco e Att. Sp.",
+  "guard-swap":"Scambia le variazioni di Difesa e Dif. Sp.",
+  "heart-swap":"Scambia tutte le variazioni di statistica.",
+  "speed-swap":"Scambia la Velocità con il bersaglio.",
+  "power-split":"Media Attacco e Att. Sp. con il bersaglio.",
+  "guard-split":"Media Difesa e Dif. Sp. con il bersaglio.",
+  "psych-up":"Copia le variazioni di statistica del bersaglio.",
+  "spectral-thief":"Ruba le variazioni positive e attacca.",
+  "topsy-turvy":"Inverte le variazioni di statistica del bersaglio.",
+  "clear-smog":"Danneggia e annulla le variazioni del bersaglio.",
+  "soak":"Rende il bersaglio di tipo Acqua.",
+  "magic-powder":"Rende il bersaglio di tipo Psico.",
+  "forest-curse":"Aggiunge il tipo Erba al bersaglio.",
+  "trick-or-treat":"Aggiunge il tipo Spettro al bersaglio.",
+  "reflect-type":"Copia i tipi del bersaglio.",
+  "conversion":"Cambia tipo in quello di una propria mossa.",
+  "conversion-2":"Cambia tipo per resistere all'ultima mossa subita.",
+  "camouflage":"Cambia tipo in base al terreno.",
+  "ion-deluge":"Le mosse Normale diventano Elettro in questo turno.",
+  "electrify":"Rende Elettro la mossa del bersaglio in questo turno.",
+  "burn-up":"Attacco Fuoco potentissimo: chi la usa perde il tipo Fuoco.",
+  "double-shock":"Attacco Elettro potentissimo: chi la usa perde il tipo Elettro.",
+  "roost":"Recupera metà PS e perde il tipo Volante per il turno.",
+  "stockpile":"Accumula energia e aumenta le difese.",
+  "swallow":"Consuma le scorte per recuperare PS.",
+  "spit-up":"Consuma le scorte per attaccare.",
+  "rollout":"Rotola per 5 turni con potenza crescente.",
+  "ice-ball":"Rotola per 5 turni con potenza crescente.",
+  "fury-cutter":"Colpisce con potenza crescente a ogni turno consecutivo.",
+  "echoed-voice":"Potenza crescente se usata in turni consecutivi.",
+  "rage":"Aumenta l'Attacco ogni volta che viene colpito.",
+  "focus-punch":"Colpo potentissimo se non viene colpito prima.",
+  "shell-trap":"Trappola: esplode se colpito da una mossa fisica.",
+  "beak-blast":"Riscalda il becco: scotta chi tocca, poi attacca.",
+  "future-sight":"Colpisce il bersaglio due turni dopo.",
+  "doom-desire":"Colpisce il bersaglio due turni dopo.",
+  "sky-drop":"Solleva il bersaglio e lo schianta il turno dopo.",
+  "dig":"Scava e attacca il turno dopo.",
+  "dive":"Si immerge e attacca il turno dopo.",
+  "fly":"Vola in alto e attacca il turno dopo.",
+  "bounce":"Rimbalza in alto e attacca il turno dopo, può paralizzare.",
+  "sky-attack":"Carica un turno e attacca con alta probabilità critica.",
+  "solar-beam":"Carica un turno e spara un raggio solare.",
+  "solar-blade":"Carica un turno e colpisce con una lama solare.",
+  "meteor-beam":"Carica aumentando l'Att. Sp. e attacca.",
+  "electro-shot":"Carica aumentando l'Att. Sp. e attacca.",
+  "geomancy":"Carica un turno e aumenta molto le statistiche speciali.",
+  "skull-bash":"Carica aumentando la Difesa e attacca.",
+  "razor-wind":"Carica un turno e attacca con alta probabilità critica.",
+  "hyper-beam":"Raggio potentissimo: il turno dopo deve ricaricare.",
+  "giga-impact":"Impatto potentissimo: il turno dopo deve ricaricare.",
+  "blast-burn":"Attacco Fuoco potentissimo: poi deve ricaricare.",
+  "hydro-cannon":"Attacco Acqua potentissimo: poi deve ricaricare.",
+  "frenzy-plant":"Attacco Erba potentissimo: poi deve ricaricare.",
+  "rock-wrecker":"Attacco Roccia potentissimo: poi deve ricaricare.",
+  "roar-of-time":"Attacco Drago potentissimo: poi deve ricaricare.",
+  "prismatic-laser":"Attacco Psico potentissimo: poi deve ricaricare.",
+  "eternabeam":"Attacco Drago potentissimo: poi deve ricaricare.",
+  "outrage":"Attacca per 2-3 turni e poi si confonde.",
+  "thrash":"Attacca per 2-3 turni e poi si confonde.",
+  "petal-dance":"Attacca per 2-3 turni e poi si confonde.",
+  "raging-fury":"Attacca per 2-3 turni e poi si confonde.",
+  "uproar":"Attacca per 3 turni e impedisce il sonno.",
+  "wrap":"Intrappola e stritola il bersaglio per alcuni turni.",
+  "bind":"Intrappola e stritola il bersaglio per alcuni turni.",
+  "fire-spin":"Un vortice di fuoco intrappola per alcuni turni.",
+  "whirlpool":"Un vortice d'acqua intrappola per alcuni turni.",
+  "sand-tomb":"Una tomba di sabbia intrappola per alcuni turni.",
+  "magma-storm":"Una tempesta di magma intrappola per alcuni turni.",
+  "infestation":"Uno sciame intrappola per alcuni turni.",
+  "clamp":"Stringe il bersaglio per alcuni turni.",
+  "snap-trap":"Una trappola blocca il bersaglio per alcuni turni.",
+  "thunder-cage":"Una gabbia elettrica intrappola per alcuni turni.",
+  "mean-look":"Impedisce al bersaglio di ritirarsi.",
+  "block":"Impedisce al bersaglio di ritirarsi.",
+  "spider-web":"Impedisce al bersaglio di ritirarsi.",
+  "anchor-shot":"Danneggia e impedisce al bersaglio di ritirarsi.",
+  "spirit-shackle":"Danneggia e impedisce al bersaglio di ritirarsi.",
+  "thousand-waves":"Danneggia e impedisce ai bersagli di ritirarsi.",
+  "jaw-lock":"Nessuno dei due può ritirarsi finché restano in campo.",
+  "octolock":"Ogni turno abbassa Difesa e Dif. Sp. del bersaglio.",
+  "no-retreat":"Aumenta le statistiche ma impedisce la ritirata.",
+  "lock-on":"Il prossimo attacco colpirà sicuramente.",
+  "mind-reader":"Il prossimo attacco colpirà sicuramente.",
+  "laser-focus":"Il prossimo attacco sarà sicuramente critico.",
+  "charge":"Carica elettricità: prossima mossa Elettro più forte.",
+  "defense-curl":"Si raggomitola aumentando la Difesa.",
+  "minimize":"Si rimpicciolisce aumentando molto l'Elusione.",
+  "double-team":"Crea copie aumentando l'Elusione.",
+  "acupressure":"Preme un punto vitale aumentando una statistica a caso.",
+  "swagger":"Confone il bersaglio e ne aumenta molto l'Attacco.",
+  "flatter":"Confone il bersaglio e ne aumenta l'Att. Sp.",
+  "attract":"Infatua il bersaglio di sesso opposto.",
+  "captivate":"Abbassa molto l'Att. Sp. del sesso opposto.",
+  "confuse-ray":"Confone il bersaglio.",
+  "supersonic":"Confone il bersaglio con onde sonore.",
+  "sweet-kiss":"Confone il bersaglio con un bacio.",
+  "teeter-dance":"Confone tutti in campo danzando.",
+  "sing":"Addormenta il bersaglio con una ninna nanna.",
+  "hypnosis":"Addormenta il bersaglio con l'ipnosi.",
+  "grass-whistle":"Addormenta il bersaglio con una melodia.",
+  "dark-void":"Addormenta tutti i nemici nell'oscurità.",
+  "spore":"Addormenta il bersaglio con spore.",
+  "sleep-powder":"Addormenta il bersaglio con polvere soporifera.",
+  "yawn":"Rende sonnolento: si addormenterà il turno dopo.",
+  "toxic":"Avvelena gravemente: danno crescente ogni turno.",
+  "poison-powder":"Avvelena il bersaglio.",
+  "poison-gas":"Avvelena tutti i nemici con gas.",
+  "stun-spore":"Paralizza il bersaglio.",
+  "thunder-wave":"Paralizza il bersaglio con una scarica debole.",
+  "glare":"Paralizza il bersaglio con lo sguardo.",
+  "will-o-wisp":"Scotta il bersaglio con una fiamma spettrale.",
+  "confide":"Abbassa l'Att. Sp. del bersaglio raccontando un segreto.",
+  "charm":"Abbassa molto l'Attacco del bersaglio.",
+  "baby-doll-eyes":"Abbassa l'Attacco con priorità.",
+  "growl":"Abbassa l'Attacco dei nemici.",
+  "leer":"Abbassa la Difesa dei nemici.",
+  "tail-whip":"Abbassa la Difesa dei nemici.",
+  "screech":"Abbassa molto la Difesa del bersaglio.",
+  "metal-sound":"Abbassa molto la Dif. Sp. del bersaglio.",
+  "fake-tears":"Abbassa molto la Dif. Sp. del bersaglio.",
+  "acid-spray":"Danneggia e abbassa molto la Dif. Sp.",
+  "eerie-impulse":"Abbassa molto l'Att. Sp. del bersaglio.",
+  "noble-roar":"Abbassa Attacco e Att. Sp. del bersaglio.",
+  "parting-shot":"Abbassa Attacco e Att. Sp. e si ritira.",
+  "venom-drench":"Abbassa le statistiche dei nemici avvelenati.",
+  "aurora-beam":"Raggio che può abbassare l'Attacco.",
+  "bubble-beam":"Bolle che possono rallentare il bersaglio.",
+  "mud-shot":"Fango che danneggia e rallenta.",
+  "rock-tomb":"Rocce che danneggiano e rallentano.",
+  "icy-wind":"Vento gelido che danneggia e rallenta i nemici.",
+  "electroweb":"Ragnatela elettrica che danneggia e rallenta i nemici.",
+  "bulldoze":"Scuote il terreno e rallenta chi è a terra.",
+  "glaciate":"Ghiaccio che danneggia e rallenta i nemici.",
+  "string-shot":"Fili che rallentano molto i nemici.",
+  "cotton-spore":"Spore che rallentano molto i nemici.",
+  "scary-face":"Rallenta molto il bersaglio spaventandolo.",
+  "sand-attack":"Sabbia negli occhi: abbassa la Precisione.",
+  "smokescreen":"Fumo che abbassa la Precisione.",
+  "flash":"Luce accecante che abbassa la Precisione.",
+  "kinesis":"Piegando un cucchiaio abbassa la Precisione.",
+  "mud-slap":"Fango che danneggia e abbassa la Precisione.",
+  "octazooka":"Inchiostro che danneggia e può abbassare la Precisione.",
+  "mirror-shot":"Luce che danneggia e può abbassare la Precisione.",
+  "leaf-tornado":"Foglie che danneggiano e possono abbassare la Precisione.",
+  "night-daze":"Oscurità che danneggia e può abbassare la Precisione.",
+  "sweet-scent":"Profumo che abbassa molto l'Elusione dei nemici.",
+  "defog":"Rimuove trappole e schermi e abbassa l'Elusione.",
+  "foresight":"Rende colpibili gli Spettro e annulla l'Elusione.",
+  "odor-sleuth":"Rende colpibili gli Spettro e annulla l'Elusione.",
+  "miracle-eye":"Rende colpibili i Buio dalle mosse Psico.",
+  "identify":"Identifica il bersaglio annullandone l'Elusione.",
+  "magnet-rise":"Levita per 5 turni evitando le mosse Terra.",
+  "telekinesis":"Solleva il bersaglio: più facile da colpire.",
+  "smack-down":"Abatte chi vola rendendolo colpibile a terra.",
+  "thousand-arrows":"Colpisce anche chi vola e lo abbatte.",
+  "ingrain":"Radici: recupera PS ogni turno ma non può ritirarsi.",
+  "aqua-ring":"Un velo d'acqua recupera PS ogni turno.",
+  "leech-life":"Drena PS dal bersaglio.",
+  "giga-drain":"Drena PS dal bersaglio.",
+  "drain-punch":"Drena PS dal bersaglio con un pugno.",
+  "horn-leech":"Drena PS dal bersaglio con le corna.",
+  "oblivion-wing":"Drena molti PS dal bersaglio.",
+  "draining-kiss":"Drena molti PS dal bersaglio.",
+  "parabolic-charge":"Drena PS da tutti intorno.",
+  "bitter-blade":"Drena PS dal bersaglio con una lama.",
+  "matcha-gotcha":"Drena PS e può scottare i nemici.",
+  "take-down":"Carica potente con rinculo.",
+  "double-edge":"Carica potentissima con rinculo.",
+  "brave-bird":"Picchiata potentissima con rinculo.",
+  "flare-blitz":"Carica infuocata con rinculo e possibile scottatura.",
+  "wood-hammer":"Martellata potentissima con rinculo.",
+  "volt-tackle":"Carica elettrica con rinculo e possibile paralisi.",
+  "wild-charge":"Carica elettrica con rinculo.",
+  "head-charge":"Testata potentissima con rinculo.",
+  "head-smash":"Testata devastante con forte rinculo.",
+  "submission":"Presa potente con rinculo.",
+  "struggle":"Ultima risorsa senza PP: danneggia anche chi la usa.",
+  "mind-blown":"Esplode la testa: danni enormi e metà PS persi.",
+  "steel-beam":"Raggio d'acciaio: perde metà PS.",
+  "chloroblast":"Esplosione clorofilliana: perde metà PS.",
+  "wave-crash":"Onda potentissima con rinculo.",
+  "light-of-ruin":"Raggio devastante con forte rinculo.",
+  "shadow-rush":"Attacco ombra che danneggia anche chi la usa.",
+  "shadow-end":"Attacco ombra devastante con rinculo.",
+  "shadow-blast":"Attacco ombra contro i nemici.",
+  "shadow-bolt":"Fulmine ombra che può paralizzare.",
+  "shadow-break":"Attacco ombra che rompe le protezioni.",
+  "shadow-chill":"Attacco ombra che può congelare.",
+  "shadow-fire":"Fuoco ombra che può scottare.",
+  "shadow-rave":"Attacco ombra contro i nemici.",
+  "shadow-wave":"Onda ombra contro tutti.",
+  "shadow-down":"Abbassa molto la Difesa dei nemici.",
+  "shadow-half":"Dimezza i PS di tutti in campo.",
+  "shadow-hold":"Impedisce ai nemici di ritirarsi.",
+  "shadow-mist":"Impedisce ai nemici di ritirarsi.",
+  "shadow-panic":"Confone i nemici.",
+  "shadow-shed":"Annulla protezioni e variazioni in campo.",
+  "shadow-sky":"Cielo oscuro che ferisce i non ombra ogni turno.",
+  "shadow-storm":"Tempesta ombra contro i nemici.",
+  "shadow-blitz":"Attacco ombra rapido.",
+  "spite":"Riduce di 4 i PP dell'ultima mossa del bersaglio.",
+  "nature-power":"Usa una mossa diversa in base al terreno.",
+  "role-play":"Copia l'abilità del bersaglio.",
+  "skill-swap":"Scambia la propria abilità con quella del bersaglio.",
+  "mud-sport":"Indebolisce le mosse Elettro in campo.",
+  "water-sport":"Indebolisce le mosse Fuoco in campo.",
+  "psycho-shift":"Trasferisce il proprio stato alterato al bersaglio.",
+  "gastro-acid":"Sopprime l'abilità del bersaglio.",
+  "lucky-chant":"Impedisce i colpi critici contro la squadra.",
+  "worry-seed":"Rende Insonnia l'abilità del bersaglio.",
+  "simple-beam":"Rende Indifferenza l'abilità del bersaglio.",
+  "entrainment":"Rende l'abilità del bersaglio uguale alla propria.",
+  "mat-block":"Protegge la squadra dalle mosse d'attacco in questo turno.",
+  "forests-curse":"Aggiunge il tipo Erba al bersaglio.",
+  "fairy-lock":"Impedisce a tutti di ritirarsi nel turno successivo.",
+  "teatime":"Fa mangiare subito le bacche tenute in campo.",
+  "corrosive-gas":"Distrugge lo strumento tenuto dai nemici.",
+  "power-shift":"Scambia il proprio Attacco con la Difesa.",
+  "victory-dance":"Danza che aumenta Attacco, Difesa e Velocità.",
+  "shelter":"Si barrica aumentando molto la Difesa.",
+  "lunar-blessing":"Cura stati e recupera PS alla squadra.",
+  "take-heart":"Cura il proprio stato e aumenta Att. Sp. e Dif. Sp.",
+  "doodle":"Copia l'abilità del bersaglio per sé e i compagni.",
+  "chilly-reception":"Chiama la neve e si ritira scambiandosi.",
+  "dragon-cheer":"Incita il compagno: critici più probabili, di più se Drago.",
+};
+function moveDesc170(mv){
+  const meta = (typeof moveMeta === "function")
+    ? moveMeta(mv.id) : {ident:"",stats:[]};
+  if(MOVE_SPECIAL_DESC170[meta.ident])
+    return MOVE_SPECIAL_DESC170[meta.ident];
+  const parts = [];
+  if(mv.categoria !== "stato")
+    parts.push("Infligge danno " + mv.tipo + " " + mv.categoria);
+  const ailNames = {1:"paralisi",2:"sonno",3:"congelamento",
+    4:"scottatura",5:"veleno",6:"confusione",7:"infatuazione",
+    8:"intrappolamento",9:"incubo",10:"maledizione",
+    11:"sfinimento",12:"sostituto",13:"semi",14:"perish",
+    15:"identificazione",16:"sonnolenza",17:"veleno grave",
+    18:"tormento",19:"blocco cure",20:"tentennamento"};
+  if(meta.ail && ailNames[meta.ail]){
+    const chance = meta.ailChance ? " ("+meta.ailChance+"%)" : "";
+    parts.push((mv.categoria==="stato" ? "Causa " : "Può causare ") +
+      ailNames[meta.ail] + chance);
+  }
+  if(meta.flinchChance)
+    parts.push("può far tentennare ("+meta.flinchChance+"%)");
+  if(meta.stats && meta.stats.length){
+    const names = {2:"Attacco",3:"Difesa",4:"Att. Sp.",5:"Dif. Sp.",
+      6:"Velocità",7:"Precisione",8:"Elusione"};
+    const txt = meta.stats.map(function(s){
+      return names[s[0]]+" "+(s[1]>0?"+":"−")+Math.abs(s[1]);
+    }).join(", ");
+    const who = (meta.cat===2||meta.cat===5||meta.cat===7)
+      ? " a chi la usa" : " al bersaglio";
+    parts.push((meta.statChance && meta.statChance<100
+      ? "può modificare " : "modifica ") + txt + who +
+      (meta.statChance && meta.statChance<100
+        ? " ("+meta.statChance+"%)" : ""));
+  }
+  if(meta.minHits > 1)
+    parts.push("colpisce "+meta.minHits+"-"+meta.maxHits+" volte");
+  if(meta.drain > 0)
+    parts.push("recupera PS pari al "+meta.drain+"% del danno");
+  if(meta.healing > 0)
+    parts.push("recupera il "+meta.healing+"% dei PS massimi");
+  if(meta.crit > 0)
+    parts.push("colpi critici più probabili");
+  if(mv.priorita > 0) parts.push("priorità +"+mv.priorita);
+  if(mv.priorita < 0) parts.push("priorità "+mv.priorita);
+  const e = mv.effetto || "";
+  if(e==="recoil") parts.push("chi la usa subisce rinculo");
+  if(e==="cura50") parts.push("recupera metà dei PS massimi");
+  if(e==="drain" && !(meta.drain>0))
+    parts.push("recupera PS pari a parte del danno");
+  if(!parts.length)
+    return mv.categoria==="stato"
+      ? "Effetto speciale di stato in battaglia."
+      : "Danno diretto senza effetti secondari.";
+  let out = parts.join("; ") + ".";
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+moveEffectDesc128 = function(mv){ return moveDesc170(mv); };
+const _getItem170 = getItem;
+getItem = function(id){
+  const it = _getItem170(id);
+  if(it.tm){
+    const mv = moveObj(it.tm);
+    it.desc = "Insegna " + mv.nome + " (" + mv.tipo + ", " +
+      mv.categoria + (mv.potenza ? ", potenza " + mv.potenza : "") +
+      ", precisione " + mv.precisione + "%). Effetto: " +
+      moveDesc170(mv) + " A un Pokémon compatibile; i doppioni si accumulano.";
+  }
+  return it;
 };
 
 
