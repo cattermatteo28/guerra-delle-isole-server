@@ -26,7 +26,7 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.75";
+const VERSION = "1.76";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
@@ -231,6 +231,16 @@ function ensureWar(war){
     war.pvp.cooldowns = {};
   if(!Array.isArray(war.ledger)) war.ledger = [];
   if(!Array.isArray(war.processedDays)) war.processedDays = [];
+  if(war.tournament176 === undefined) war.tournament176 = null;
+  if(war.finishedAt176 === undefined) war.finishedAt176 = null;
+  // Guerra già finita prima della v1.76: il torneo locale è già
+  // stato disputato dai client; niente secondo tabellone/bonus.
+  if(war.status === "finished" && !war.tournament176 &&
+     !war.finishedAt176)
+    war.tournament176 = { legacy176:true, completed:true,
+      champion:null, champions:{}, matches:[], log:[
+      "Torneo già disputato prima della v1.76: nessun bonus " +
+      "viene accreditato una seconda volta."] };
   if(!war.accounts || typeof war.accounts !== "object")
     war.accounts = {};
   // Migrazione v1.39: war.players -> war.accounts.
@@ -615,6 +625,179 @@ function dungeonVisibleIds(war, viewerSlotId){
   }
   return out;
 }
+
+// ============================================================
+// PATCH_V176_SERVER — Torneo dei Campioni autorevole.
+// Qualificazione: per ogni fazione entra SOLO il primo del
+// registro punti della fazione (capo, NPC e giocatori veri
+// sullo stesso piano). Snapshot alla chiusura del giorno 30:
+// prima di allora la qualificazione è solo un'anteprima.
+// Spareggio a pari punti: sorteggio sigillato deterministico
+// (hash guerra+slot), uguale per tutti i client.
+// Il server possiede tabellone, risultati e bonus (ledger
+// idempotente): NPC contro NPC simulati dal server; un
+// campione reale gioca la sua partita sul client (contro
+// NPC/squadra fantasma) e ne riporta l'esito, primo esito
+// valido vince. Chi non si qualifica è spettatore.
+// ============================================================
+const TOURNAMENT_BONUS_176 = { prelim:40, ottavi:60, quarti:90,
+  semi:140, finale:220 };
+function hash176(str){
+  return parseInt(crypto.createHash("sha256")
+    .update(String(str)).digest("hex").slice(0, 8), 16);
+}
+function contenders176(war, faction){
+  return war.slots.filter(s => s.faction === faction).map(s => ({
+    tipo:faction, nome:s.name, id131:s.id, punti:s.points || 0,
+    kind:s.kind, leader:!!s.leader,
+    tie176:hash176(war.id + "|" + faction + "|" + s.id)
+  })).sort((a, b) => (b.punti - a.punti) ||
+    (b.tie176 - a.tie176) || (a.id131 < b.id131 ? -1 : 1))
+    .map((c, i) => Object.assign(c, { rank176:i + 1 }));
+}
+function champion176(war, faction){
+  const list = contenders176(war, faction);
+  const top = list[0];
+  return Object.assign({}, top, {
+    alliance:allianceOf(war, faction),
+    tieAtTop176:list.length > 1 && list[1].punti === top.punti,
+    standings176:list
+  });
+}
+function qualificationPreview176(war, mySlotId){
+  const champions = {};
+  for(const t of TYPES){
+    const c = champion176(war, t);
+    champions[t] = { tipo:t, nome:c.nome, id131:c.id131,
+      punti:c.punti, kind:c.kind, leader:c.leader,
+      alliance:c.alliance, tieAtTop176:c.tieAtTop176 };
+  }
+  const me = mySlotId ? slotOf(war, mySlotId) : null;
+  let mine = null;
+  if(me){
+    const list = contenders176(war, me.faction);
+    const idx = list.findIndex(c => c.id131 === me.id);
+    mine = { faction:me.faction, rank176:idx + 1,
+      punti:me.points || 0, qualified176:idx === 0,
+      representative176:champions[me.faction],
+      gap176:idx > 0 ? list[0].punti - (me.points || 0) : 0,
+      standings176:list };
+  }
+  return { final176:war.status === "finished",
+    champions176:champions, mine176:mine };
+}
+function createTournament176(war){
+  if(war.tournament176) return war.tournament176;
+  const t = totals(war);
+  const seeded = TYPES.map(f => ({ tipo:f, punti:t.faction[f] || 0,
+      tie176:hash176(war.id + "|seed|" + f) }))
+    .sort((a, b) => (b.punti - a.punti) || (b.tie176 - a.tie176) ||
+      (a.tipo < b.tipo ? -1 : 1));
+  const champions = {};
+  seeded.forEach((sd, i) => {
+    const c = champion176(war, sd.tipo);
+    c.seed = i + 1; c.factionPoints = sd.punti;
+    champions[sd.tipo] = c;
+  });
+  const bySeed = n => seeded[n - 1].tipo;
+  const matches = []; let mid = 0;
+  const mk = (round, a, b) => ({ id:"m" + (++mid), round, a, b,
+    winner:null, bonus:TOURNAMENT_BONUS_176[round],
+    credited:false, readyAt176:Date.now() });
+  matches.push(mk("prelim", bySeed(15), bySeed(18)));
+  matches.push(mk("prelim", bySeed(16), bySeed(17)));
+  const slot = n => n === 16 ? "W:m1" : n === 15 ? "W:m2" : bySeed(n);
+  [[1,16],[8,9],[5,12],[4,13],[6,11],[3,14],[7,10],[2,15]]
+    .forEach(pr => matches.push(mk("ottavi", slot(pr[0]), slot(pr[1]))));
+  for(let i = 0; i < 4; i++)
+    matches.push(mk("quarti", "W:m" + (3 + i * 2), "W:m" + (4 + i * 2)));
+  matches.push(mk("semi", "W:m11", "W:m12"));
+  matches.push(mk("semi", "W:m13", "W:m14"));
+  matches.push(mk("finale", "W:m15", "W:m16"));
+  war.tournament176 = { v176:true, server176:true, started:true,
+    completed:false, champions, matches, champion:null,
+    createdAt176:Date.now(), log:[] };
+  return war.tournament176;
+}
+function resolveRef176(ref, t){
+  if(!ref) return null;
+  if(String(ref).indexOf("W:") === 0){
+    const m = t.matches.find(x => x.id === String(ref).slice(2));
+    return m ? m.winner : null;
+  }
+  return ref;
+}
+function matchReady176(m, t){
+  return !m.winner && resolveRef176(m.a, t) && resolveRef176(m.b, t);
+}
+function refreshTournament176(war){
+  const t = war.tournament176;
+  if(!t || t.legacy176) return t;
+  for(const m of t.matches)
+    if(matchReady176(m, t) && !m.readyAt176)
+      m.readyAt176 = Date.now();
+  const final = t.matches[t.matches.length - 1];
+  if(final && final.winner && !t.completed){
+    t.completed = true; t.champion = final.winner;
+  }
+  return t;
+}
+function creditTournament176(war, m, winnerType){
+  const t = war.tournament176;
+  if(m.credited) return false;
+  m.credited = true;
+  const champ = t.champions[winnerType];
+  const slot = champ ? slotOf(war, champ.id131) : null;
+  if(slot) awardPoints(war, slot, m.bonus,
+    "tournament176-" + m.id, "tournament");
+  return true;
+}
+function settleMatch176(war, m, winnerType, how){
+  const t = war.tournament176;
+  const a = resolveRef176(m.a, t), b = resolveRef176(m.b, t);
+  m.winner = winnerType; m.how176 = how || "simulata";
+  creditTournament176(war, m, winnerType);
+  const labels = { prelim:"Turno preliminare", ottavi:"Ottavi di finale",
+    quarti:"Quarti di finale", semi:"Semifinale", finale:"Finale" };
+  t.log.push(labels[m.round] + ": " + t.champions[winnerType].nome +
+    " (" + winnerType + ") batte " +
+    t.champions[winnerType === a ? b : a].nome + " (" +
+    (winnerType === a ? b : a) + ") · +" + m.bonus + " pt.");
+  refreshTournament176(war);
+  saveDb();
+  return m;
+}
+function simulateMatch176(war, m){
+  const t = war.tournament176;
+  const a = resolveRef176(m.a, t), b = resolveRef176(m.b, t);
+  const ca = t.champions[a], cb = t.champions[b];
+  const strength = c => (19 - c.seed) * 6 + (c.punti || 0) / 220 +
+    (c.leader ? 4 : 0) + (c.kind === "player" ? 2 : 0);
+  const pA = 1 / (1 + Math.exp(-(strength(ca) - strength(cb)) / 14));
+  const roll = hash176(war.id + "|" + m.id + "|" + ca.id131 + "|" +
+    cb.id131) / 4294967296;
+  return settleMatch176(war, m, roll < pA ? a : b, "simulata");
+}
+function nextReadyMatch176(war){
+  const t = refreshTournament176(war);
+  if(!t || t.legacy176 || t.completed) return null;
+  return t.matches.find(m => matchReady176(m, t)) || null;
+}
+function tournamentView176(war, mySlotId){
+  const t = refreshTournament176(war);
+  if(!t) return null;
+  const view = clone(t);
+  const me = mySlotId ? slotOf(war, mySlotId) : null;
+  if(me && !t.legacy176){
+    const champ = t.champions[me.faction];
+    view.myQualified176 = !!(champ && champ.id131 === me.id);
+    view.myRepresentative176 = champ || null;
+  }
+  const next = nextReadyMatch176(war);
+  view.nextMatchId176 = next ? next.id : null;
+  return view;
+}
+
 function publicState(war, mySlotId){
   ensureWar(war);
   expireChallenges(war);
@@ -687,6 +870,8 @@ function publicState(war, mySlotId){
       alliance: allianceOf(war, s.faction), kind: s.kind,
       leader: s.leader, name: s.name, points: s.points,
       hasTeam: !!(s.team && s.team.length), mine: s.id === mySlotId })),
+    tournament176: tournamentView176(war, mySlotId),
+    qualification176: qualificationPreview176(war, mySlotId),
     leaderboard: war.slots.slice()
       .sort((a, b) => b.points - a.points).slice(0, 30)
       .map(s => ({ name: s.name, faction: s.faction,
@@ -775,7 +960,11 @@ function advanceDay(war, opts){
   war.finishedBy = {};
   for(const pres of Object.values(war.presence))
     if(pres) pres.dungeon = null;
-  if(war.day >= WAR_DAYS){ war.status = "finished"; }
+  if(war.day >= WAR_DAYS){
+    war.status = "finished";
+    war.finishedAt176 = Date.now();
+    createTournament176(war);
+  }
   else {
     war.day += 1;
     war.dayStartedAt = (opts && opts.nextDayStartedAt) || Date.now();
@@ -1454,6 +1643,83 @@ const server = http.createServer(async (req, res) => {
 
 
 
+
+      // POST /wars/:id/tournament — v1.76 Torneo dei Campioni.
+      // action: view | report {matchId,winner} | simulate.
+      if(parts[2] === "tournament" && req.method === "POST"){
+        const b = await readBody(req);
+        const action = String(b.action || "view");
+        if(war.status !== "finished")
+          return send(res, 200, { ok:true, waiting176:true,
+            qualification176:qualificationPreview176(war, mySlot.id),
+            state:publicState(war, mySlot.id) });
+        if(!war.tournament176) createTournament176(war);
+        const t = refreshTournament176(war);
+        if(action === "view")
+          return send(res, 200, { ok:true,
+            tournament176:tournamentView176(war, mySlot.id),
+            state:publicState(war, mySlot.id) });
+        if(t.legacy176 || t.completed)
+          return send(res, 409, { error:"torneo-concluso",
+            tournament176:tournamentView176(war, mySlot.id),
+            state:publicState(war, mySlot.id) });
+        if(action === "report"){
+          const m = t.matches.find(x => x.id === String(b.matchId || ""));
+          if(!m) return send(res, 404, { error:"partita" });
+          const a = resolveRef176(m.a, t), bb = resolveRef176(m.b, t);
+          const winner = String(b.winner || "");
+          if(m.winner){
+            if(m.winner === winner)
+              return send(res, 200, { ok:true, duplicate:true,
+                tournament176:tournamentView176(war, mySlot.id),
+                state:publicState(war, mySlot.id) });
+            return send(res, 409, { error:"esito-gia-registrato",
+              tournament176:tournamentView176(war, mySlot.id),
+              state:publicState(war, mySlot.id) });
+          }
+          if(!a || !bb || (winner !== a && winner !== bb))
+            return send(res, 400, { error:"vincitore" });
+          const champA = t.champions[a], champB = t.champions[bb];
+          if(champA.id131 !== mySlot.id && champB.id131 !== mySlot.id)
+            return send(res, 403, { error:"non-sei-un-campione-in-campo" });
+          settleMatch176(war, m, winner, "giocata");
+          return send(res, 200, { ok:true,
+            tournament176:tournamentView176(war, mySlot.id),
+            state:publicState(war, mySlot.id) });
+        }
+        if(action === "simulate"){
+          const readyMatches = t.matches.filter(x =>
+            matchReady176(x, t));
+          const m = readyMatches.find(x => {
+            const ra = resolveRef176(x.a, t), rb = resolveRef176(x.b, t);
+            return t.champions[ra].kind !== "player" &&
+              t.champions[rb].kind !== "player";
+          }) || readyMatches[0];
+          if(!m) return send(res, 409, { error:"nessuna-partita-pronta" });
+          const a = resolveRef176(m.a, t), bb = resolveRef176(m.b, t);
+          const humans = [t.champions[a], t.champions[bb]]
+            .filter(c => c && c.kind === "player");
+          if(humans.length){
+            const age = Date.now() - (m.readyAt176 || t.createdAt176 || 0);
+            const creatorCan = me.creator && age >= 12 * 3600e3;
+            const anyoneCan = age >= 24 * 3600e3;
+            if(!creatorCan && !anyoneCan)
+              return send(res, 409, {
+                error:"campione-reale-deve-giocare",
+                detail:"Un campione reale deve giocare la sua " +
+                  "partita; il creatore può simularla dopo 12 ore " +
+                  "di assenza, chiunque dopo 24 ore.",
+                tournament176:tournamentView176(war, mySlot.id),
+                state:publicState(war, mySlot.id) });
+          }
+          simulateMatch176(war, m);
+          return send(res, 200, { ok:true,
+            tournament176:tournamentView176(war, mySlot.id),
+            state:publicState(war, mySlot.id) });
+        }
+        return send(res, 400, { error:"azione" });
+      }
+
       // POST /wars/:id/market — v1.73 annunci reali giocatori.
       if(parts[2] === "market" && req.method === "POST"){
         const b = await readBody(req);
@@ -2048,4 +2314,6 @@ module.exports = { server, createWar, startWar, advanceDay, totals,
   DUNGEON_MAX_ALLY, DUNGEON_MAX_ENEMY, DUNGEON_ROOM_CAPACITY,
   listPublicWars164, publicWarSummary164, MAX_HUMANS164,
   ensureCoop165, coopGroupOf165, coopPartnerIds165, coopView165,
+  contenders176, champion176, qualificationPreview176,
+  createTournament176, tournamentView176, nextReadyMatch176,
   _db: () => DB, _storageMode: () => storageMode };

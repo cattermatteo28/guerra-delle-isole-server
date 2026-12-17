@@ -371,3 +371,9 @@ prima lettura (account vecchi, impostazioni di default).
 ## Novità v1.75
 
 - Torneo dei Campioni: corretto il rimbalzo dello scroll in alto segnalato offline (e valido anche online). Scroll sul documento invece che su body, overflow-anchor disattivato, posizione catturata da window/scrollingElement/body e preservata attorno a render, timer locali, modali, cambio turno/rientro da battaglia e sync online; niente scrollTo in alto sullo stesso schermo.
+
+## Novità v1.76
+
+- Impostazioni: sezione **Regole — Manuale di istruzioni** completa (11 sezioni), navigabile per categorie e ricercabile; rimosse le schede regole sparse da Guerra e Guerra e Statistiche.
+- Torneo dei Campioni a qualificazione vera: per ogni fazione entra solo il primo del registro punti della fazione (capo, NPC e giocatori veri sullo stesso piano). Se non sei primo non partecipi: sei spettatore e segui il tabellone partita per partita. Spareggio a pari punti con sorteggio sigillato deterministico.
+- Online: snapshot qualificazione e tabellone autorevoli sul server alla chiusura del giorno 30; bonus nel ledger idempotente, campione reale gioca e riporta l'esito, spettatore simula solo partite NPC (partite di campioni reali sbloccabili solo dopo lunga assenza). Guerre già finite prima della v1.76: nessun secondo torneo/bonus.
