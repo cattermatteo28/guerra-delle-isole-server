@@ -27289,7 +27289,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.68";
+const APP_VERSION_155 = "1.69";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -29634,6 +29634,162 @@ viewExplore=function(){
  const camy=clampCam(X.py,X.H,visRows);
  return raw.replace(/--camx167:[^;]+;/,'--camx167:'+camx+';')
            .replace(/--camy167:[^;]+;/,'--camy167:'+camy+';');
+};
+
+// PATCH_V169 — Allenatori statici coerenti e canonici.
+// Genere nome/classe/dialogo/pronome coerente (anche identità già
+// salvate: Ragazzo Francesca -> Ragazza Francesca). Una volta in
+// linea di vista la sfida è obbligatoria: niente pedaggio, niente
+// "preparati e torna", niente chiusura modale per aggirare; resta
+// la resa in battaglia. Squadra segreta (solo numero), stemma
+// alleanza grande accanto a fazione/tipo. Colosso invariato:
+// aggirabile, nessuna fazione.
+const PATCH_V169 = true;
+const FEMALE_NAMES169 = new Set(["Giulia","Sofia","Chiara","Valentina",
+  "Francesca","Elena","Martina","Alessia","Giorgia","Sara","Rita",
+  "Anna","Laura","Maria","Rosa"]);
+const CLASS_GENDER169 = {
+  "Allenatore":["Allenatore","Allenatrice"],
+  "Allenatrice":["Allenatore","Allenatrice"],
+  "Escursionista":["Escursionista","Escursionista"],
+  "Nuotatore":["Nuotatore","Nuotatrice"],
+  "Nuotatrice":["Nuotatore","Nuotatrice"],
+  "Pescatore":["Pescatore","Pescatrice"],
+  "Pescatrice":["Pescatore","Pescatrice"],
+  "Ciclista":["Ciclista","Ciclista"],
+  "Scienziato":["Scienziato","Scienziata"],
+  "Scienziata":["Scienziato","Scienziata"],
+  "Medium":["Medium","Medium"],
+  "Domatore":["Domatore","Domatrice"],
+  "Domatrice":["Domatore","Domatrice"],
+  "Giocoliere":["Giocoliere","Giocoliera"],
+  "Giocoliera":["Giocoliere","Giocoliera"],
+  "Gentiluomo":["Gentiluomo","Gentildonna"],
+  "Gentildonna":["Gentiluomo","Gentildonna"],
+  "Signora":["Signore","Signora"],
+  "Signore":["Signore","Signora"],
+  "Veterano":["Veterano","Veterana"],
+  "Veterana":["Veterano","Veterana"],
+  "Ranger":["Ranger","Ranger"],
+  "Collezionista":["Collezionista","Collezionista"],
+  "Musicista":["Musicista","Musicista"],
+  "Artista":["Artista","Artista"],
+  "Cuoco":["Cuoco","Cuoca"],
+  "Cuoca":["Cuoco","Cuoca"],
+  "Operaio":["Operaio","Operaria"],
+  "Operaria":["Operaio","Operaria"],
+  "Ragazzo":["Ragazzo","Ragazza"],
+  "Ragazza":["Ragazzo","Ragazza"]
+};
+function gender169(id){
+  if(id && id.gender169) return id.gender169;
+  return FEMALE_NAMES169.has(id && id.name) ? "f" : "m";
+}
+function fixIdentityGender169(id){
+  if(!id || id.kind !== "trainer") return id;
+  const g = gender169(id);
+  id.gender169 = g;
+  const pair = CLASS_GENDER169[id.cls];
+  if(pair) id.cls = pair[g === "f" ? 1 : 0];
+  if(id.dialogue){
+    if(g === "f"){
+      id.dialogue = id.dialogue
+        .replace("sarò campione di Asteria","sarò campionessa di Asteria")
+        .replace("non sottovalutare una signora","non sottovalutarmi")
+        .replace("Queste montagne mi hanno reso forte",
+                 "Queste montagne mi hanno resa forte");
+    } else {
+      id.dialogue = id.dialogue
+        .replace("sarò campionessa di Asteria","sarò campione di Asteria")
+        .replace("Tesoro, non sottovalutarmi",
+                 "Non sottovalutare un signore")
+        .replace("Queste montagne mi hanno resa forte",
+                 "Queste montagne mi hanno reso forte");
+    }
+  }
+  return id;
+}
+const _identity169 = identity153;
+identity153 = function(kind, floor, x, y){
+  return fixIdentityGender169(_identity169(kind, floor, x, y));
+};
+// Dialogo allenatore: stemma alleanza grande, squadra segreta,
+// unico pulsante Combatti (sfida obbligatoria canonica).
+const _dialogue169 = dialogue153;
+dialogue153 = function(id){
+  if(!id || id.kind !== "trainer") return _dialogue169(id);
+  if(!X || B) return;
+  fixIdentityGender169(id);
+  ensureDungeon153(X);
+  X.pending153 = id.key;
+  X.alerted153[id.key] = true;
+  const rec = record153(id);
+  const v = villageOf(id.faction);
+  const alliance = enemyAlliance();
+  const pronoun = gender169(id) === "f" ? "lei" : "lui";
+  showModal(
+    '<div class="center"><div style="font-size:52px">🧢</div>' +
+    "<h2>" + esc(id.cls) + " " + esc(id.name) + "</h2>" +
+    '<p>' + allianceLogo133(alliance, 56) + "</p>" +
+    "<p>" + factionLogo134(id.faction, 24) + " <b>" +
+    esc(v.fazione) + "</b> · tipo " + esc(id.faction) +
+    " · Alleanza " + esc(alliance) + "</p>" +
+    "<p><i>" + esc(id.dialogue) + "</i></p>" +
+    '<p class="small">Squadra segreta (' + id.team.length +
+    " Pokémon): la scoprirai in battaglia.<br>" +
+    "Il tuo bilancio contro di " + pronoun + ": <b>" + rec.wins +
+    " vittorie, " + rec.losses + " sconfitte</b>.<br>" +
+    "Ricompensa: punti e denaro extra, possibile oggetto.<br>" +
+    "<b>Ti ha avvistato: la sfida è obbligatoria.</b></p></div>" +
+    '<div class="grid">' +
+    '<button class="btn-acc" onclick="fight153()">⚔️ Combatti!</button>' +
+    "</div>");
+  saveGame(true);
+};
+// Niente vie di fuga dal dialogo allenatore.
+const _prepare169 = prepare153;
+prepare153 = function(){
+  const id = X && X.pending153 && X.identities153 &&
+    X.identities153[X.pending153];
+  if(id && id.kind === "trainer"){
+    toast("⚔️ " + id.cls + " " + id.name +
+      " ti ha avvistato: non puoi evitare la sfida!");
+    return;
+  }
+  return _prepare169();
+};
+const _toll169 = toll153;
+toll153 = function(){
+  const id = X && X.pending153 && X.identities153 &&
+    X.identities153[X.pending153];
+  if(id && id.kind === "trainer"){
+    toast("⚔️ Niente pedaggio: " + id.cls + " " + id.name +
+      " vuole la sfida!");
+    return;
+  }
+  return _toll169();
+};
+const _closeModal169 = closeModal;
+closeModal = function(){
+  const id = X && X.pending153 && X.identities153 &&
+    X.identities153[X.pending153];
+  if(id && id.kind === "trainer" && !B){
+    toast("⚔️ Sfida obbligatoria: premi Combatti!");
+    return;
+  }
+  return _closeModal169();
+};
+// Legenda aggiornata.
+const _legend169 = legend153;
+legend153 = function(){
+  _legend169();
+  try{
+    const el = document.getElementById("modal");
+    if(el && el.innerHTML)
+      el.innerHTML = el.innerHTML.replace(
+        "nome, classe, fazione, dialogo e anteprima squadra; ti avvista in linea retta entro 2 caselle. Ricompense extra o pedaggio.",
+        "nome e classe coerenti, stemma alleanza e fazione; squadra segreta. Se ti avvista entro 2 caselle la sfida è obbligatoria, senza pedaggio.");
+  }catch(e){}
 };
 
 
