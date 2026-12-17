@@ -347,3 +347,10 @@ prima lettura (account vecchi, impostazioni di default).
 ## Novità v1.71
 
 - Lotta doppia canonica: se il bersaglio singolo scelto è già esausto prima dell'esecuzione, la mossa si reindirizza sull'altro avversario attivo (regole alleato per classe), con log esplicito; fallisce solo senza bersagli validi. Area/campo/sé invariati.
+
+## Novità v1.72
+
+- Guerra e Statistiche: una sola barra alleanze, sotto contributo della tua fazione (punti, % alleanza/guerra, roster con quote, tuo rango interno, andamento e distacchi).
+- Negozio: EsploraKit compatto con tabella livelli espandibile; Condividi Esperienza in una sola scheda acquistabile.
+- Mercato ridimensionato: max 2 offerte/giorno, solo forme base Comuni/Non comuni ordinarie (IV 5-18, natura neutra, abilità base), prezzo 3,2x valore + tassa comodità; niente rari/epici/Alfa/cromatici/Paradosso/ristretti. Comprare non dà punti, fiducia o Pokédex catturato.
+- Cattura premiata: punti esistenti con tetto 35/giorno, Pokédex catturato vero, fiducia capo max +2/giorno e +12/guerra, 2 IV a 25-31 e 50% natura adatta al ruolo.
