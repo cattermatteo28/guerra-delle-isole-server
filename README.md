@@ -339,3 +339,7 @@ prima lettura (account vecchi, impostazioni di default).
 ## Novità v1.69
 
 - Allenatori statici coerenti: nome, classe, dialogo e pronome dello stesso genere (anche salvataggi esistenti). Sfida obbligatoria una volta avvistati, senza pedaggio né rinvio; squadra segreta con solo numero di Pokémon e stemma alleanza ben visibile. Colosso invariato e aggirabile.
+
+## Novità v1.70
+
+- Niente bonus gratuiti EsploraKit: ricarica base del livello posseduto, potenziamenti da comprare in negozio con livelli/prezzi/contenuti chiari. Mentine più rare (25% di restare Mentina quando trovate, max 2 trovate per guerra, via dal mercante, 45.000 ₽). Descrizione effetto per tutte le 938 mosse, MT nello Zaino incluse.
