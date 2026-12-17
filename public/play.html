@@ -27289,7 +27289,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.65";
+const APP_VERSION_155 = "1.66";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -29030,31 +29030,39 @@ const PATCH_V165 = true;
     "color:var(--mut);font-weight:700;flex:none}" +
     ".dungeon-map165{flex:1 1 auto;min-height:0;display:flex;" +
     "align-items:center;justify-content:center;padding:4px}" +
-    ".dungeon-map165 #map{margin:0;width:min(100%,calc((100dvh - 285px)*var(--map-ratio165,1.45)));" +
-    "max-width:100%;max-height:100%}" +
-    ".dungeon-info165{flex:none;max-height:19dvh;overflow-y:auto;" +
+    ".dungeon-map165 #map{margin:0;width:min(100%,calc((100dvh - 330px)*var(--map-ratio165,1.45)));" +
+    "max-width:100%;max-height:100%;aspect-ratio:var(--map-ratio165,1.45);" +
+    "box-sizing:border-box;flex:none}" +
+    ".dungeon-map165 #map .tile{aspect-ratio:1;min-width:0;min-height:0;" +
+    "overflow:hidden}" +
+    ".dungeon-info165{flex:none;max-height:15dvh;overflow-y:auto;" +
     "padding:5px 9px;font-size:12.5px;line-height:1.35;" +
     "background:rgba(13,19,38,.88);border-top:1px solid rgba(255,255,255,.12)}" +
     ".dungeon-info165 .card{margin:5px 0;padding:7px 9px}" +
     ".dungeon-info165 p{margin:3px 0}" +
     ".dungeon-controls165{flex:none;position:sticky;bottom:0;z-index:20;" +
-    "display:flex;align-items:center;gap:8px;padding:6px 8px " +
+    "display:grid;grid-template-columns:64px auto 64px;justify-content:center;" +
+    "align-items:center;column-gap:8px;row-gap:5px;padding:6px 8px " +
     "calc(6px + env(safe-area-inset-bottom));" +
     "background:rgba(13,19,38,.97);border-top:2px solid rgba(255,203,5,.35)}" +
-    ".dungeon-controls165 .dpad{margin:0;flex:none;" +
+    ".dungeon-controls165 .dpad{margin:0;flex:none;grid-column:2;" +
     "grid-template-columns:repeat(3,52px);gap:4px}" +
+    ".dungeon-quick166{min-height:104px;border-radius:14px;" +
+    "display:flex;flex-direction:column;align-items:center;" +
+    "justify-content:center;gap:2px;font-size:13px;font-weight:800}" +
+    ".dungeon-quick166 .qi166{font-size:30px;line-height:1}" +
     ".dungeon-controls165 .dpad button{padding:10px 0;font-size:18px;" +
     "min-height:46px}" +
-    ".dungeon-side165{flex:1 1 auto;display:grid;" +
-    "grid-template-columns:1fr 1fr;gap:5px;min-width:0}" +
-    ".dungeon-side165 button{min-height:44px;padding:6px 3px;" +
+    ".dungeon-side165{grid-column:1/-1;display:grid;" +
+    "grid-template-columns:1fr 1fr;gap:5px;min-width:0;width:100%}" +
+    ".dungeon-side165 button{min-height:38px;padding:5px 3px;" +
     "font-size:12.5px;overflow-wrap:break-word}" +
     "@media(max-height:620px){.dungeon-info165{max-height:14dvh}" +
-    ".dungeon-map165 #map{width:min(100%,calc((100dvh - 245px)*var(--map-ratio165,1.45)))}" +
+    ".dungeon-map165 #map{width:min(100%,calc((100dvh - 300px)*var(--map-ratio165,1.45)))}" +
     ".dungeon-controls165 .dpad{grid-template-columns:repeat(3,46px)}" +
     ".dungeon-controls165 .dpad button{min-height:40px;padding:7px 0}" +
     ".dungeon-side165 button{min-height:38px}}" +
-    "@media(max-width:340px){.dungeon-controls165{gap:5px;padding:5px}" +
+    "@media(max-width:340px){.dungeon-controls165{grid-template-columns:56px auto 56px;column-gap:5px;padding:5px}" +
     ".dungeon-controls165 .dpad{grid-template-columns:repeat(3,44px)}" +
     ".dungeon-side165 button{font-size:11.5px}}";
     document.head.appendChild(st);
@@ -29495,8 +29503,10 @@ viewExplore = function(){
   const rem = isOnline140() ? timerRemaining140() : null;
   const room = isOnline140() ? dungeonRoomInfo162() : null;
   const ratio = (X.W / Math.max(1, X.H)).toFixed(3);
-  const mapHtml = found.map.replace('<div id="map"',
-    '<div id="map" style="--map-ratio165:' + ratio + '"');
+  const mapHtml = found.map.replace('<div id="map" style="',
+    '<div id="map" style="--map-ratio165:' + ratio + ';' +
+    'grid-template-columns:repeat(' + X.W + ',minmax(0,1fr));' +
+    'grid-template-rows:repeat(' + X.H + ',minmax(0,1fr));');
   // Azioni contestuali (scale/mercante) restano sotto la mappa.
   const actions = [];
   for(const fn of ["useStairs112(1)", "useStairs112(-1)",
@@ -29512,9 +29522,13 @@ viewExplore = function(){
     .replace(/<h1>[\s\S]*?<\/h1>/, "")
     .replace(/<nav class="h114-nav">[\s\S]*?<\/nav>/, "")
     .replace(/<div class="row" style="justify-content:center">\s*<button class="btn-red" onclick="retreatExploration\(\)">[\s\S]*?<\/div>/, "");
+  const quickTeam = '<button class="dungeon-quick166" ' +
+    'aria-label="Squadra" onclick="go(\'squadra\')">' +
+    '<span class="qi166">👥</span><span>Squadra</span></button>';
+  const quickBag = '<button class="dungeon-quick166" ' +
+    'aria-label="Zaino" onclick="go(\'inventario\')">' +
+    '<span class="qi166">🎒</span><span>Zaino</span></button>';
   const side = '<div class="dungeon-side165">' +
-    '<button onclick="go(\'squadra\')">🎒 Squadra</button>' +
-    '<button onclick="go(\'inventario\')">🧰 Zaino</button>' +
     (isOnline140()
       ? '<button onclick="go(\'chat140\')">💬 Chat' +
         chatBadge140() + "</button>"
@@ -29534,7 +29548,7 @@ viewExplore = function(){
     '<div class="dungeon-info165">' + actions.join("") +
     (isOnline140() ? coopCard165() : "") + info + "</div>" +
     '<div class="dungeon-controls165">' +
-    (dpad.block || "") + side + "</div></section>";
+    quickTeam + (dpad.block || "") + quickBag + side + "</div></section>";
 };
 // Niente scroll di pagina in esplorazione: body bloccato, mappa
 // sempre in primo piano dopo ogni azione/render/sync.
@@ -29551,6 +29565,7 @@ render = function(){
   return r;
 };
 const PATCH_V165_DONE = true;
+const PATCH_V166 = true; // mappa grid corretta + Zaino/Squadra vicino D-pad
 
 
 // ---------- AVVIO ----------
