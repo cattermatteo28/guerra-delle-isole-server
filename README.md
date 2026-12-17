@@ -326,3 +326,8 @@ prima lettura (account vecchi, impostazioni di default).
 - Icone Squadra 👥 e Zaino 🎒 ai lati delle frecce D-pad,
   sempre visibili in dungeon in entrambi i modi; ritorno alla
   mappa senza reset del dungeon.
+
+## Novità v1.67
+
+- Dungeon a tutto schermo (entrambi i modi): camera zoom centrata sul giocatore che riempie lo spazio disponibile senza deformare le caselle quadrate, pulsante Intera/Zoom per vedere tutta la mappa.
+- Rimossa la card informativa sotto la mappa: resta solo l'header essenziale con nome dungeon, piano, giorno ed esplorazione. Controlli Squadra/frecce/Zaino/Legenda/Ritirati sempre visibili, niente scroll.
