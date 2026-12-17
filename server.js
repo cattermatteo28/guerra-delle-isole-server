@@ -26,14 +26,14 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.60";
+const VERSION = "1.61";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
 const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
 const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
 const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
-  "Marker amico robusto con bussola in dungeon, Colosso raro senza fazione al 20%.";
+  "Marker online con stemma alleanza, classifica giocatori reali, dungeon piu grandi.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
@@ -382,7 +382,7 @@ function publicState(war, mySlotId){
     const inView = s.id === mySlotId || visible.has(s.id);
     if(presence && !inView) presence.dungeon = null;
     return { slotId: s.id, name: s.name, faction: s.faction,
-      alliance: allianceOf(war, s.faction),
+      alliance: allianceOf(war, s.faction), points: s.points || 0,
       online: !!(pres && now - (pres.lastSeen || 0) < 25000),
       finished: !!war.finishedBy[s.id],
       dungeonVisible: inView && !!(pres && pres.dungeon),
@@ -414,6 +414,14 @@ function publicState(war, mySlotId){
     alliances: war.alliances, factionPoints: t.faction,
     alliancePoints: t.alliance,
     players,
+    // v1.61: classifica soli giocatori reali, separata dagli NPC
+    humanLeaderboard: players.slice()
+      .sort((a, b) => (b.points || 0) - (a.points || 0) ||
+        String(a.name).localeCompare(String(b.name)))
+      .map(p => ({ slotId: p.slotId, name: p.name,
+        faction: p.faction, alliance: p.alliance,
+        points: p.points || 0, online: p.online,
+        finished: p.finished })),
     humanCount: humans.length,
     finishedCount: players.filter(p => p.finished).length,
     slots: war.slots.map(s => ({ id: s.id, faction: s.faction,

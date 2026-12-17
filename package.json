@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test/online.test.js && node test/online140.test.js && node test/mongo.test.js && node test/online154.test.js && node test/online155.test.js && node test/online159.test.js && node test/online160.test.js"
+    "test": "node test/online.test.js && node test/online140.test.js && node test/mongo.test.js && node test/online154.test.js && node test/online155.test.js && node test/online159.test.js && node test/online160.test.js && node test/online161.test.js"
   },
-  "version": "1.60.0"
+  "version": "1.61.0"
 }
