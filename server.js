@@ -26,7 +26,7 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.64";
+const VERSION = "1.65";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
@@ -222,6 +222,7 @@ function ensureWar(war){
     war.presence = {};
   ensureDungeonRooms162(war);
   if(!war.chat || typeof war.chat !== "object") war.chat = {};
+  ensureCoop165(war);
   if(!war.pvp || typeof war.pvp !== "object") war.pvp = {};
   if(!Array.isArray(war.pvp.challenges)) war.pvp.challenges = [];
   if(!Array.isArray(war.pvp.battles)) war.pvp.battles = [];
@@ -297,6 +298,7 @@ function createWar(name, dayLengthHours, settingsInput, visibility){
     dayStartedAt: null, alliances, slots,
     ledger: [], accounts: {}, // tokenHash -> {nick,pinSalt,pinHash,slotId,creator}
     finishedBy: {}, presence: {}, chat: {},
+    coop165: { groups: {}, invites: [], fog: {}, helpRewards: {} },
     dungeonRooms162: { day: 1, assignments: {} },
     pvp: { challenges: [], battles: [], cooldowns: {} },
     processedDays: []
@@ -333,6 +335,124 @@ function totals(war){
   for(const s of war.slots) faction[s.faction] += s.points;
   for(const t of TYPES) alliance[allianceOf(war, t)] += faction[t];
   return { faction, alliance };
+}
+
+
+// ---------- v1.65 comunella/co-op alleati ----------
+// Gruppo di esplorazione tra alleati (max 4): stessa stanza,
+// spawn vicini lato client, fog condivisa solo tra membri,
+// chat gruppo, aiuto in battaglia col compagno vicino.
+const COOP_MAX165 = 4;
+function ensureCoop165(war){
+  if(!war.coop165 || typeof war.coop165 !== "object")
+    war.coop165 = { groups: {}, invites: [], fog: {}, helpRewards: {} };
+  const c = war.coop165;
+  if(!c.groups || typeof c.groups !== "object") c.groups = {};
+  if(!Array.isArray(c.invites)) c.invites = [];
+  if(!c.fog || typeof c.fog !== "object") c.fog = {};
+  if(!c.helpRewards || typeof c.helpRewards !== "object")
+    c.helpRewards = {};
+  for(const [id, g] of Object.entries(c.groups)){
+    if(!g || !Array.isArray(g.members)){ delete c.groups[id]; continue; }
+    g.members = [...new Set(g.members)].filter(slotId => {
+      const sl = Array.isArray(war.slots)
+        ? war.slots.find(x => x.id === slotId) : null;
+      return sl && sl.kind === "player";
+    }).slice(0, COOP_MAX165);
+    if(g.members.length < 2) delete c.groups[id];
+  }
+  const now = Date.now();
+  c.invites = c.invites.filter(i => i && i.id &&
+    (i.status !== "pending" || now < (i.expiresAt || 0))).slice(-100);
+  return c;
+}
+function coopGroupOf165(war, slotId){
+  if(!slotId) return null;
+  ensureCoop165(war);
+  for(const g of Object.values(war.coop165.groups))
+    if(g.members.includes(slotId)) return g;
+  return null;
+}
+function coopPartnerIds165(war, slotId){
+  const g = coopGroupOf165(war, slotId);
+  return g ? g.members.filter(id => id !== slotId) : [];
+}
+function coopView165(war, slotId){
+  ensureCoop165(war);
+  const g = coopGroupOf165(war, slotId);
+  const info = id => {
+    const sl = slotOf(war, id);
+    const pres = war.presence[id] || null;
+    return { slotId: id, name: sl ? sl.name : id,
+      faction: sl ? sl.faction : null,
+      alliance: sl ? allianceOf(war, sl.faction) : null,
+      online: !!(pres && Date.now() - (pres.lastSeen || 0) < 25000),
+      inDungeon: !!(pres && pres.dungeon && pres.dungeon.inDungeon),
+      help165: !pres || !pres.dungeon ||
+        pres.dungeon.help165 !== false };
+  };
+  const partnerFog = {};
+  if(g) for(const id of g.members){
+    if(id === slotId) continue;
+    const f = war.coop165.fog[id];
+    if(f && f.day === war.day) partnerFog[id] = clone(f);
+  }
+  return {
+    group: g ? { id: g.id, createdAt: g.createdAt || null,
+      members: g.members.map(info) } : null,
+    invites: war.coop165.invites
+      .filter(i => i.from === slotId || i.to === slotId)
+      .map(i => ({ ...clone(i),
+        fromName: (slotOf(war, i.from) || {}).name || i.from,
+        toName: (slotOf(war, i.to) || {}).name || i.to })),
+    partnerFog };
+}
+function sanitizeFog165(d, war){
+  if(!d || typeof d !== "object") return null;
+  const cells = Array.isArray(d.cells) ? d.cells : [];
+  const clean = [];
+  for(const c of cells.slice(0, 600)){
+    const m = String(c).match(/^(\d{1,2}),(\d{1,2})$/);
+    if(m) clean.push(m[1] + "," + m[2]);
+  }
+  return { day: parseInt(d.day, 10) || war.day,
+    floor: parseInt(d.floor, 10) || 0,
+    cells: [...new Set(clean)].slice(0, 500) };
+}
+function storePresence165(war, me, mySlot, p){
+  const now = Date.now();
+  let dungeon = null;
+  if(p && p.dungeon && typeof p.dungeon === "object"){
+    const d = p.dungeon;
+    dungeon = {
+      inDungeon: d.inDungeon !== false,
+      day: parseInt(d.day, 10) || war.day,
+      theme: String(d.theme || "").slice(0, 40),
+      floor: parseInt(d.floor, 10) || 0,
+      x: Number.isFinite(Number(d.x)) ? Number(d.x) : 0,
+      y: Number.isFinite(Number(d.y)) ? Number(d.y) : 0,
+      help165: d.help165 !== false,
+      coop165: !!coopGroupOf165(war, me.slotId)
+    };
+    if(!dungeon.inDungeon) dungeon = null;
+    if(dungeon && mySlot && dungeon.day === war.day){
+      dungeon.room162 = assignDungeonRoom162(war, mySlot);
+      const fog = sanitizeFog165(d.fog165, war);
+      if(fog && fog.day === war.day){
+        ensureCoop165(war);
+        war.coop165.fog[mySlot.id] = fog;
+      }
+    }
+  }
+  const key = me.slotId || ("pending:" + me.nick.toLowerCase());
+  war.presence[key] = {
+    slotId: me.slotId || null, nick: me.nick,
+    faction: mySlot ? mySlot.faction : null,
+    alliance: mySlot ? allianceOf(war, mySlot.faction) : null,
+    screen: String((p && p.screen) || "").slice(0, 40),
+    dungeon, lastSeen: now
+  };
+  return now;
 }
 
 // ---------- v1.62 stanze dungeon parallele ----------
@@ -381,6 +501,18 @@ function assignDungeonRoom162(war, slot, migrating){
     war.dungeonRooms162 = { day: war.day, assignments: {} };
   const rooms = war.dungeonRooms162;
   if(rooms.assignments[slot.id]) return rooms.assignments[slot.id];
+  // v1.65: compagni di comunella nella stessa stanza se c'e' posto.
+  const coopRoom = coopPartnerIds165(war, slot.id)
+    .map(id => rooms.assignments[id]).find(Boolean);
+  if(coopRoom){
+    const used = Object.values(rooms.assignments)
+      .filter(r => r === coopRoom).length;
+    if(used < DUNGEON_ROOM_CAPACITY){
+      rooms.assignments[slot.id] = coopRoom;
+      if(!migrating) saveDb();
+      return coopRoom;
+    }
+  }
   const humans = war.slots.filter(sl => sl.kind === "player");
   const counts = { Aurora: 0, Crepuscolo: 0 };
   for(const h of humans) counts[allianceOf(war, h.faction)]++;
@@ -470,8 +602,10 @@ function dungeonVisibleIds(war, viewerSlotId){
       ally: allianceOf(war, s.faction) === myAlliance,
       dist: Math.abs(d.x - myD.x) + Math.abs(d.y - myD.y) });
   }
-  cand.sort((a, b) => a.dist - b.dist ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const partners = new Set(coopPartnerIds165(war, me.id));
+  for(const c of cand) c.coop165 = partners.has(c.id);
+  cand.sort((a, b) => (b.coop165 - a.coop165) ||
+    a.dist - b.dist || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   let allies = 0, enemies = 0;
   for(const c of cand){
     if(c.ally && allies < DUNGEON_MAX_ALLY){ out.add(c.id); allies++; }
@@ -505,6 +639,7 @@ function publicState(war, mySlotId){
       online: !!(pres && now - (pres.lastSeen || 0) < 25000),
       finished: !!war.finishedBy[s.id],
       dungeonVisible: inView && !!(pres && pres.dungeon),
+      coop165: coopPartnerIds165(war, mySlotId).includes(s.id),
       presence };
   });
   const lobbyPlayers = Object.values(war.accounts).map(a => {
@@ -531,6 +666,7 @@ function publicState(war, mySlotId){
     dungeonSeed: war.dungeonSeed,
     dungeonRoom162: mySlotId
       ? dungeonRoomInfo162(war, mySlotId) : null,
+    coop165: mySlotId ? coopView165(war, mySlotId) : null,
     serverNow: now, dayStartedAt: war.dayStartedAt,
     dayEndsAt: dayEndsAt(war),
     alliances: war.alliances, factionPoints: t.faction,
@@ -800,8 +936,11 @@ const validNickPin164 = (nick, pin) =>
 
 // ---------- chat ----------
 function chatKeysFor(war, slot){
-  return ["fazione:" + slot.faction,
+  const keys = ["fazione:" + slot.faction,
           "alleanza:" + allianceOf(war, slot.faction), "globale"];
+  const g = coopGroupOf165(war, slot.id);
+  if(g) keys.push("gruppo:" + g.id);
+  return keys;
 }
 function visibleChat(war, slot, since){
   const out = [];
@@ -1172,33 +1311,11 @@ const server = http.createServer(async (req, res) => {
       // completa resta il canale per chat/punti/giorno.
       if(req.method === "POST" && parts[2] === "presence"){
         const b = await readBody(req);
-        const now = Date.now();
         const p = b.presence && typeof b.presence === "object"
           ? b.presence : {};
-        let dungeon = null;
-        if(p.dungeon && typeof p.dungeon === "object"){
-          const d = p.dungeon;
-          dungeon = {
-            inDungeon: d.inDungeon !== false,
-            day: parseInt(d.day, 10) || war.day,
-            theme: String(d.theme || "").slice(0, 40),
-            floor: parseInt(d.floor, 10) || 0,
-            x: Number.isFinite(Number(d.x)) ? Number(d.x) : 0,
-            y: Number.isFinite(Number(d.y)) ? Number(d.y) : 0
-          };
-          if(!dungeon.inDungeon) dungeon = null;
-          if(dungeon && mySlot && dungeon.day === war.day)
-            dungeon.room162 = assignDungeonRoom162(war, mySlot);
-        }
-        const key = me.slotId || ("pending:" + me.nick.toLowerCase());
-        war.presence[key] = {
-          slotId: me.slotId || null, nick: me.nick,
-          faction: mySlot ? mySlot.faction : null,
-          alliance: mySlot ? allianceOf(war, mySlot.faction) : null,
-          screen: String(p.screen || "").slice(0, 40),
-          dungeon, lastSeen: now
-        };
+        const now = storePresence165(war, me, mySlot, p);
         const visible = dungeonVisibleIds(war, me.slotId);
+        const partners = new Set(coopPartnerIds165(war, me.slotId));
         const players = war.slots
           .filter(sl => visible.has(sl.id))
           .map(sl => {
@@ -1208,6 +1325,7 @@ const server = http.createServer(async (req, res) => {
               alliance: allianceOf(war, sl.faction),
               online: !!(pres && now - (pres.lastSeen || 0) < 25000),
               finished: !!war.finishedBy[sl.id],
+              coop165: partners.has(sl.id),
               dungeonVisible: !!(pres && pres.dungeon),
               presence: (() => { const c = pres ? clone(pres) : null;
                 if(c && c.dungeon && c.dungeon.day === war.day)
@@ -1217,6 +1335,7 @@ const server = http.createServer(async (req, res) => {
           });
         return send(res, 200, { ok: true, serverNow: now,
           version: VERSION, players,
+          coop165: me.slotId ? coopView165(war, me.slotId) : null,
           dungeonRoom162: me.slotId
             ? dungeonRoomInfo162(war, me.slotId) : null });
       }
@@ -1225,36 +1344,13 @@ const server = http.createServer(async (req, res) => {
       if(req.method === "POST" && parts[2] === "sync"){
         const b = await readBody(req);
         expireChallenges(war);
-        const now = Date.now();
         const p = b.presence && typeof b.presence === "object"
           ? b.presence : {};
-        let dungeon = null;
-        if(p.dungeon && typeof p.dungeon === "object"){
-          const d = p.dungeon;
-          dungeon = {
-            inDungeon: d.inDungeon !== false,
-            day: parseInt(d.day, 10) || war.day,
-            theme: String(d.theme || "").slice(0, 40),
-            floor: parseInt(d.floor, 10) || 0,
-            x: Number.isFinite(Number(d.x)) ? Number(d.x) : 0,
-            y: Number.isFinite(Number(d.y)) ? Number(d.y) : 0
-          };
-          if(!dungeon.inDungeon) dungeon = null;
-          if(dungeon && mySlot && dungeon.day === war.day)
-            dungeon.room162 = assignDungeonRoom162(war, mySlot);
-        }
-        const key = me.slotId || ("pending:" + me.nick.toLowerCase());
-        war.presence[key] = {
-          slotId: me.slotId || null, nick: me.nick,
-          faction: mySlot ? mySlot.faction : null,
-          alliance: mySlot ? allianceOf(war, mySlot.faction) : null,
-          screen: String(p.screen || "").slice(0, 40),
-          dungeon, lastSeen: now
-        };
+        storePresence165(war, me, mySlot, p);
         saveDb();
         const since = Number(b.chatSince != null ? b.chatSince
           : b.since) || 0;
-        return send(res, 200, { serverNow: now,
+        return send(res, 200, { serverNow: Date.now(),
           state: publicState(war, me.slotId),
           chat: mySlot ? visibleChat(war, mySlot, since) : [],
           pvp: myPvp(war, me.slotId) });
@@ -1305,11 +1401,136 @@ const server = http.createServer(async (req, res) => {
           state: publicState(war, mySlot.id) });
       }
 
-      // Chat: POST {channel:"fazione"|"alleanza"|"globale", text}
+
+      // POST /wars/:id/coop — comunella alleati v1.65.
+      if(parts[2] === "coop" && req.method === "POST"){
+        const b = await readBody(req);
+        ensureCoop165(war);
+        const action = String(b.action || "");
+        const myGroup = coopGroupOf165(war, mySlot.id);
+        if(action === "invite"){
+          const target = slotOf(war, String(b.targetSlotId || ""));
+          if(!target || target.kind !== "player" ||
+             target.id === mySlot.id)
+            return send(res, 409, { error: "target-non-umano" });
+          if(allianceOf(war, target.faction) !==
+             allianceOf(war, mySlot.faction))
+            return send(res, 409, { error: "solo-alleati" });
+          const targetGroup = coopGroupOf165(war, target.id);
+          if(targetGroup && (!myGroup || targetGroup.id !== myGroup.id))
+            return send(res, 409, { error: "gia-in-gruppo" });
+          if(myGroup && myGroup.members.length >= COOP_MAX165)
+            return send(res, 409, { error: "gruppo-pieno" });
+          let inv = war.coop165.invites.find(i =>
+            i.status === "pending" && i.from === mySlot.id &&
+            i.to === target.id);
+          if(!inv){
+            inv = { id: "coop-" + rnd(8), from: mySlot.id,
+              to: target.id, status: "pending",
+              createdAt: Date.now(), expiresAt: Date.now() + 10 * 60e3 };
+            war.coop165.invites.push(inv);
+          }
+          saveDb();
+          return send(res, 200, { ok: true, invite: clone(inv),
+            coop165: coopView165(war, mySlot.id),
+            state: publicState(war, mySlot.id) });
+        }
+        if(action === "respond"){
+          const inv = war.coop165.invites.find(i =>
+            i.id === String(b.inviteId || "") && i.to === mySlot.id &&
+            i.status === "pending");
+          if(!inv) return send(res, 404, { error: "invito" });
+          if(!b.accept){
+            inv.status = "refused"; inv.respondedAt = Date.now();
+            saveDb();
+            return send(res, 200, { ok: true, refused: true,
+              coop165: coopView165(war, mySlot.id),
+              state: publicState(war, mySlot.id) });
+          }
+          const from = slotOf(war, inv.from);
+          if(!from || allianceOf(war, from.faction) !==
+             allianceOf(war, mySlot.faction))
+            return send(res, 409, { error: "solo-alleati" });
+          let group = coopGroupOf165(war, inv.from);
+          const mine = coopGroupOf165(war, mySlot.id);
+          if(mine && (!group || mine.id !== group.id))
+            return send(res, 409, { error: "gia-in-gruppo" });
+          if(group && group.members.length >= COOP_MAX165)
+            return send(res, 409, { error: "gruppo-pieno" });
+          if(!group){
+            group = { id: "grp-" + rnd(8),
+              members: [inv.from], createdAt: Date.now() };
+            war.coop165.groups[group.id] = group;
+          }
+          if(!group.members.includes(mySlot.id))
+            group.members.push(mySlot.id);
+          inv.status = "accepted"; inv.respondedAt = Date.now();
+          // Stessa stanza oggi: allinea chi non e' ancora assegnato;
+          // se entrambi assegnati diversi e una stanza ha posto,
+          // sposta l'ultimo arrivato; altrimenti vale da domani.
+          ensureDungeonRooms162(war);
+          const rooms = war.dungeonRooms162.assignments;
+          const memberRooms = group.members.map(id => rooms[id])
+            .filter(Boolean);
+          if(memberRooms.length){
+            const targetRoom = memberRooms[0];
+            const used = Object.values(rooms)
+              .filter(r => r === targetRoom).length;
+            for(const id of group.members){
+              if(rooms[id] === targetRoom) continue;
+              const curUsed = Object.values(rooms)
+                .filter(r => r === targetRoom).length;
+              if(curUsed < COOP_MAX165) rooms[id] = targetRoom;
+            }
+          }
+          saveDb();
+          return send(res, 200, { ok: true, accepted: true,
+            coop165: coopView165(war, mySlot.id),
+            state: publicState(war, mySlot.id) });
+        }
+        if(action === "leave"){
+          if(myGroup){
+            myGroup.members = myGroup.members
+              .filter(id => id !== mySlot.id);
+            if(myGroup.members.length < 2)
+              delete war.coop165.groups[myGroup.id];
+          }
+          saveDb();
+          return send(res, 200, { ok: true, left: true,
+            coop165: coopView165(war, mySlot.id),
+            state: publicState(war, mySlot.id) });
+        }
+        if(action === "help-reward"){
+          // Ricompensa aiuto NON duplicata: solo il compagno che ha
+          // aiutato riceve +5 pt, una volta per battaglia, cap 30/giorno.
+          const partner = slotOf(war, String(b.partnerSlotId || ""));
+          const battleKey = String(b.battleKey || "").slice(0, 80);
+          if(!partner || !battleKey ||
+             !coopPartnerIds165(war, mySlot.id).includes(partner.id))
+            return send(res, 409, { error: "non-compagni" });
+          const key = "coop-help-" + war.day + "-" + battleKey +
+            "-" + partner.id;
+          if(war.coop165.helpRewards[key])
+            return send(res, 200, { ok: true, duplicate: true });
+          const today = Object.keys(war.coop165.helpRewards)
+            .filter(k => k.startsWith("coop-help-" + war.day + "-") &&
+              k.endsWith("-" + partner.id)).length;
+          if(today >= 6)
+            return send(res, 200, { ok: true, capped: true });
+          war.coop165.helpRewards[key] = Date.now();
+          awardPoints(war, partner, 5, key, "coop");
+          saveDb();
+          return send(res, 200, { ok: true, awarded: 5,
+            state: publicState(war, mySlot.id) });
+        }
+        return send(res, 400, { error: "azione" });
+      }
+
+      // Chat: POST {channel:"fazione"|"alleanza"|"globale"|"gruppo", text}
       // La chiave del canale è derivata dal server, mai dal client.
       if(parts[2] === "chat" && req.method === "POST"){
         const b = await readBody(req);
-        if(!["fazione", "alleanza", "globale"].includes(b.channel))
+        if(!["fazione", "alleanza", "globale", "gruppo"].includes(b.channel))
           return send(res, 400, { error: "canale" });
         const text = String(b.text || "").trim().slice(0, 300);
         if(!text) return send(res, 400, { error: "testo-vuoto" });
@@ -1319,9 +1540,13 @@ const server = http.createServer(async (req, res) => {
             retryAfterMs: 1500 - (now - account.lastChatAt) });
         account.lastChatAt = now;
         const alliance = allianceOf(war, mySlot.faction);
+        const coopGroup = coopGroupOf165(war, mySlot.id);
+        if(b.channel === "gruppo" && !coopGroup)
+          return send(res, 409, { error: "nessun-gruppo" });
         const key = b.channel === "fazione"
           ? "fazione:" + mySlot.faction
           : b.channel === "alleanza" ? "alleanza:" + alliance
+          : b.channel === "gruppo" ? "gruppo:" + coopGroup.id
           : "globale";
         const msg = { id: "msg-" + rnd(6), ts: now,
           channel: b.channel, channelKey: key, nick: me.nick,
@@ -1684,4 +1909,5 @@ module.exports = { server, createWar, startWar, advanceDay, totals,
   ensureDungeonRooms162, assignDungeonRoom162, dungeonRoomInfo162,
   DUNGEON_MAX_ALLY, DUNGEON_MAX_ENEMY, DUNGEON_ROOM_CAPACITY,
   listPublicWars164, publicWarSummary164, MAX_HUMANS164,
+  ensureCoop165, coopGroupOf165, coopPartnerIds165, coopView165,
   _db: () => DB, _storageMode: () => storageMode };

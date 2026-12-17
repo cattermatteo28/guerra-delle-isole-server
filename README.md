@@ -304,3 +304,16 @@ prima lettura (account vecchi, impostazioni di default).
   (vale dal prossimo giorno se la guerra è avviata). Countdown
   in hub/lobby; avanzamento automatico quando tutti finiscono
   invariato. Web iPhone /play aggiornato allo stesso client.
+
+## Novità v1.65
+
+- Dungeon in primo piano senza scroll dopo ogni azione (entrambi i
+  modi): mappa protagonista, informazioni compatte sotto in
+  pannello interno, controlli touch sticky sempre visibili,
+  header/nav ridotti in esplorazione.
+- Comunella/co-op alleati online: invito con accetta/rifiuta,
+  stessa stanza dungeon (max 4), spawn vicini, fog condivisa solo
+  tra compagni, marker/bussola prioritari, chat gruppo, compagno
+  vicino che aiuta in battaglia doppia con la sua squadra reale.
+  Bottino/EXP non duplicati: il compagno riceve +5 pt aiuto una
+  volta per battaglia (cap giornaliero). Scioglimento libero.
