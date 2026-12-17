@@ -343,3 +343,7 @@ prima lettura (account vecchi, impostazioni di default).
 ## Novità v1.70
 
 - Niente bonus gratuiti EsploraKit: ricarica base del livello posseduto, potenziamenti da comprare in negozio con livelli/prezzi/contenuti chiari. Mentine più rare (25% di restare Mentina quando trovate, max 2 trovate per guerra, via dal mercante, 45.000 ₽). Descrizione effetto per tutte le 938 mosse, MT nello Zaino incluse.
+
+## Novità v1.71
+
+- Lotta doppia canonica: se il bersaglio singolo scelto è già esausto prima dell'esecuzione, la mossa si reindirizza sull'altro avversario attivo (regole alleato per classe), con log esplicito; fallisce solo senza bersagli validi. Area/campo/sé invariati.
