@@ -317,3 +317,12 @@ prima lettura (account vecchi, impostazioni di default).
   vicino che aiuta in battaglia doppia con la sua squadra reale.
   Bottino/EXP non duplicati: il compagno riceve +5 pt aiuto una
   volta per battaglia (cap giornaliero). Scioglimento libero.
+
+## Novità v1.66
+
+- Fix mappa dungeon schiacciata in colonna verticale: stile grid
+  fuso correttamente (colonne/righe del dungeon, aspect-ratio,
+  tile quadrate, larghezza piena telefono), controlli sotto.
+- Icone Squadra 👥 e Zaino 🎒 ai lati delle frecce D-pad,
+  sempre visibili in dungeon in entrambi i modi; ritorno alla
+  mappa senza reset del dungeon.
