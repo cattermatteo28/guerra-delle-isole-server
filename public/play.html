@@ -27304,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.71";
+const APP_VERSION_155 = "1.72";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -30370,6 +30370,482 @@ function canonicalRedirect171(actor, target, moveId, slot){
     monName(next.mon) + "!");
   return next;
 }
+
+// ============================================================
+// PATCH_V172 — Guerra leggibile, negozio compatto, catturare
+// conviene piu' che comprare. Entrambi i modi.
+// Screenshot: (1) Guerra e Statistiche mostrava due volte la
+// stessa barra alleanze: il wrapper v1.15 cercava nella pagina
+// la stringa warScoreHtml() rigenerata, ma gli stemmi SVG
+// cambiano ID a ogni chiamata, quindi non la trovava e ne
+// inseriva una seconda. Ora una sola barra e sotto il
+// contributo della tua fazione (punti, % alleanza, roster con
+// quote, tuo contributo e rango interno, andamento/gap).
+// (2) EsploraKit compatto: riga livello/contenuto/prossimo
+// prezzo/pulsante, tabella 1-7 solo espandendo.
+// (3) Condividi Esperienza: una sola scheda acquistabile nel
+// negozio (via dalla lista strumenti speciali sotto).
+// (4) Mercato "pigro" ridimensionato e cattura premiata:
+// mercato max 2 offerte/giorno, solo forme base Comuni/Non
+// comuni (niente rari, epici, Alfa, cromatici, Paradosso,
+// ristretti/leggendari, forme regionali), esemplari ordinari
+// (IV 5-18, natura neutra, abilita' base), prezzo 3,2x valore
+// + tassa comodita' 500+25/giorno (prima 1,9x, 3 offerte con
+// rarita' fino a epica e Alfa/cromatici possibili). Comprare
+// non da' punti guerra, fiducia capo ne' Pokedex "catturato".
+// Catturare da': punti guerra esistenti (tetto 35/giorno,
+// anti-farm), Pokedex catturato vero, fiducia capo cappata
+// (+1 prima cattura del tuo tipo al giorno, +1 nuova specie,
+// max +2/giorno e +12/guerra) e qualita' migliore (2 IV
+// portati a 25-31, 50% natura adatta al ruolo; Alfa invariati
+// con 3 IV perfetti). Salvataggi esistenti: Pokemon gia'
+// posseduti/comprati non confiscati, Pokedex gia' segnato non
+// revocato; offerte mercato non conformi rigenerate.
+// ============================================================
+const PATCH_V172 = true;
+(function(){
+  try{
+    if(typeof document==="undefined"||!document.head||
+       !document.createElement) return;
+    const st=document.createElement("style"); st.id="css-v172";
+    st.textContent=[
+    ".v172-member{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}",
+    ".v172-member:last-child{border-bottom:none}",
+    ".v172-share{grid-column:1/-1;height:7px;border-radius:999px;background:rgba(0,0,0,.45);overflow:hidden}",
+    ".v172-share i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffb340,#ffcb05)}",
+    ".v172-member.me .v172-share i{background:linear-gradient(90deg,#39d98a,#b8f28a)}",
+    ".v172-kit summary{cursor:pointer;font-weight:800;padding:8px 0}",
+    ".v172-note{border-left:4px solid #39d98a;padding-left:10px}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }catch(e){}
+})();
+
+function ensure172(){
+  if(!G) return null;
+  if(!G.v172 || typeof G.v172!=="object")
+    G.v172={trustDay:0,trustToday:0,trustWar:0,trustOwnDay:0,
+            dexCaught:{},marketDay:0};
+  const v=G.v172;
+  if(!v.dexCaught || typeof v.dexCaught!=="object"){
+    v.dexCaught={};
+    // Grandfathering: il Pokedex gia' segnato prima della v1.72
+    // resta valido, anche se ottenuto comprando.
+    const caught=(G.dex&&G.dex.caught)||{};
+    for(const k in caught) if(caught[k]) v.dexCaught[k]=true;
+  }
+  for(const k of ["trustDay","trustToday","trustWar","trustOwnDay","marketDay"])
+    if(typeof v[k]!=="number") v[k]=0;
+  if(v.trustDay!==G.day){ v.trustDay=G.day; v.trustToday=0; }
+  return v;
+}
+// Pokedex "catturato" vero: solo catture/evoluzioni/doni/starter,
+// non acquisti al mercato (dal v1.72 in poi).
+const _markCaught172 = markCaught;
+markCaught = function(spKey){
+  const v=ensure172();
+  if(v){
+    v.dexCaught[String(spKey)]=true;
+    const sp=SPECIES[String(spKey)];
+    if(sp&&sp.baseDex) v.dexCaught[String(sp.baseDex)]=true;
+  }
+  return _markCaught172(spKey);
+};
+const _ensureV16_172 = ensureV16State;
+ensureV16State = function(){
+  _ensureV16_172();
+  const v=ensure172();
+  if(!v||!G.dex||!G.dex.caught) return;
+  const owned=(G.team||[]).concat(G.box||[]);
+  for(const m of owned){
+    if(!m||m.origin172!=="mercato") continue;
+    if(m.marketSpecies172 && String(m.sp)!==String(m.marketSpecies172))
+      continue; // evoluto dopo l'acquisto: la nuova specie conta
+    const sp=SPECIES[m.sp]; if(!sp) continue;
+    for(const key of [String(m.sp),String(sp.baseDex||sp.dex)]){
+      if(v.dexCaught[key]) continue;
+      const legit=owned.some(o=>o&&o.origin172!=="mercato"&&
+        (String(o.sp)===key||
+         String((SPECIES[o.sp]||{}).baseDex||"")===key));
+      if(!legit) delete G.dex.caught[key];
+    }
+  }
+};
+
+// ---------- 1) Guerra e Statistiche: una barra + tua fazione ----------
+function factionMembers172(){
+  ensureLedger131();
+  const members=rosterOf131(G.factionType).map(p=>({
+    nome:p.nome,punti:p.punti||0,leader:!!p.leader131,tu:false,
+    kind:p.kind131||"npc"}));
+  members.push({nome:"Tu",punti:G.playerPoints||0,leader:false,
+                tu:true,kind:"player"});
+  return members.sort((a,b)=>b.punti-a.punti);
+}
+function factionCard172(){
+  ensureLedger131();
+  const type=G.factionType, v=villageOf(type);
+  const factionPts=factionSum131(type);
+  const alliancePts=allianceScore(G.alliance);
+  const totalPts=allianceScore("Aurora")+allianceScore("Crepuscolo");
+  const shareAlliance=alliancePts>0?factionPts/alliancePts*100:0;
+  const shareWar=totalPts>0?factionPts/totalPts*100:0;
+  const standings=TYPE_LIST.map(t=>({tipo:t,punti:factionSum131(t)}))
+    .sort((a,b)=>b.punti-a.punti);
+  const rank=standings.findIndex(f=>f.tipo===type)+1;
+  const above=rank>1?standings[rank-2]:null;
+  const below=rank<standings.length?standings[rank]:null;
+  const members=factionMembers172();
+  const myRank=members.findIndex(m=>m.tu)+1;
+  const myShare=factionPts>0?(G.playerPoints||0)/factionPts*100:0;
+  const last=G.v131&&G.v131.lastDay;
+  const lastGain=last&&last.factionGain?last.factionGain[type]:null;
+  const rows=members.map((m,i)=>{
+    const share=factionPts>0?m.punti/factionPts*100:0;
+    return '<div class="v172-member'+(m.tu?" me":"")+'"><span>'+
+      (i+1)+". "+(m.leader?"👑 ":"")+(m.tu?"⭐ ":"")+esc(m.nome)+
+      (m.kind==="player"&&!m.tu?' <span class="small mut">(giocatore)</span>':"")+
+      '</span><b>'+fmt(m.punti)+' pt · '+share.toFixed(1)+'%</b>'+
+      '<span class="v172-share"><i style="width:'+
+      Math.max(0,Math.min(100,share)).toFixed(1)+'%"></i></span></div>';
+  }).join("");
+  const andamento=last
+    ? "Ultimo giorno registrato (giorno "+last.day+"): fazione <b>+"+
+      fmt(lastGain||0)+" pt</b>, tu <b>+"+fmt(last.playerGain||0)+
+      " pt</b>."
+    : "Prima giornata: l'andamento giornaliero comparira' da domani.";
+  const gap=(above?"Per raggiungere la "+(rank-1)+"ª ("+above.tipo+
+      ") mancano <b>"+fmt(above.punti-factionPts)+" pt</b>. "
+      :"Sei la fazione in testa. ")+
+    (below?"La "+(rank+1)+"ª ("+below.tipo+") e' dietro di <b>"+
+      fmt(factionPts-below.punti)+" pt</b>.":"");
+  return '<div class="card"><h3>'+factionLogo134(type,26)+" "+
+    esc(v.fazione)+" ("+type+") · "+allianceLogo133(G.alliance,20)+
+    " "+G.alliance+"</h3>"+
+    '<div class="kv"><span>Posizione tra le 18 fazioni</span><b>'+
+    rank+"ª · "+fmt(factionPts)+" pt</b></div>"+
+    '<div class="kv"><span>Peso nella tua alleanza</span><b>'+
+    shareAlliance.toFixed(1)+"% di "+fmt(alliancePts)+" pt</b></div>"+
+    '<div class="kv"><span>Peso in tutta la guerra</span><b>'+
+    shareWar.toFixed(1)+"%</b></div>"+
+    '<div class="kv"><span>Il tuo contributo</span><b>'+
+    fmt(G.playerPoints||0)+" pt · "+myShare.toFixed(1)+
+    "% della fazione · "+myRank+"º su "+members.length+
+    " · 🎖️ "+esc(RANKS[rankIndex()].nome)+"</b></div>"+
+    '<p class="small mut">📈 '+andamento+" "+gap+"</p>"+
+    "<h4>Classifica interna e quote</h4>"+rows+
+    '<p class="small mut">Totale fazione = somma dei membri qui sopra; '+
+    "totale alleanza = somma delle sue 9 fazioni.</p></div>";
+}
+viewWarStats114 = function(){
+  ensureLedger131(); ensure172();
+  const link=(screen,icon,title,sub)=>
+    '<button class="h114-btn" onclick="go(\''+screen+'\')"><b>'+
+    icon+" "+title+"</b><span>"+sub+"</span></button>";
+  return '<button class="h114-back btn-ghost" onclick="go(\'villaggio\')">'+
+    "⬅️ Home</button>"+
+    "<h1>⚔️ Guerra e Statistiche</h1>"+
+    '<div class="card"><div class="center"><b>Giornata '+G.day+"/"+
+    WAR_DURATION+"</b> · Fase: "+difficultyTier(G.day)+"</div>"+
+    warScoreHtml()+"</div>"+
+    factionCard172()+
+    '<div class="h114-svc">'+
+    link("guerra","🗺️","Andamento guerra","Alleanze e fazioni nel dettaglio")+
+    link("classifica","🏆","Classifica","Fazioni e combattenti")+
+    link("statistiche","📊","Statistiche","Battaglie, catture, record")+
+    link("profilo","👤","Profilo","Rango, salvataggio, impostazioni")+
+    "</div>"+punishmentHtml114()+
+    '<details class="h114-details"><summary>🧭 Regole in breve</summary>'+
+    '<p class="small mut">Guerra di 30 giornate tra Aurora e Crepuscolo. '+
+    "Nel dungeon sopravvivenza: solo Squadra e Zaino. Leggendari, mitici "+
+    "e Ultracreature combattono solo per i capi fazione, e ogni capo usa "+
+    "<b>solo Pokémon del suo tipo</b>. Catturare da' punti (tetto "+
+    "35/giorno), Pokédex e fiducia del capo; comprare al mercato no.</p></details>"+
+    mainMenu();
+};
+
+// ---------- 2) Negozio: EsploraKit compatto ----------
+kitCardHtml114 = function(){
+  const next=G.kit<7?KIT_COSTS[G.kit]:null;
+  const contents=lv=>KIT_CONTENTS[lv]
+    .map(c=>getItem(c[0]).nome+" ×"+c[1]).join(", ");
+  let rows="";
+  for(let lv=1;lv<=7;lv++){
+    const price=lv===1?"base":
+      fmt(KIT_COSTS[lv-1])+" ₽ per salire dal livello "+(lv-1);
+    rows+='<div class="kv"><span>'+(lv===G.kit?"▶ ":"")+"Livello "+lv+
+      (lv===G.kit?" (tuo)":"")+'<br><span class="small mut">'+
+      contents(lv)+'</span></span><span class="small">'+price+"</span></div>";
+  }
+  return '<div class="card"><div class="kv"><span><b>🎒 EsploraKit livello '+
+    G.kit+'</b><br><span class="small mut">Ricarica giornaliera: '+
+    contents(G.kit)+". Nessun bonus gratuito.</span></span>"+
+    (next?'<span style="text-align:right"><button class="btn-blue" '+
+      (G.money<next?"disabled":"")+' onclick="upgradeKit()">⬆️ Lv.'+
+      (G.kit+1)+" · "+fmt(next)+" ₽</button>"+
+      (G.money<next?'<br><span class="small mut">Denaro insufficiente</span>':"")+
+      "</span>":"<b>Livello massimo</b>")+"</div>"+
+    '<details class="v172-kit"><summary>Tabella livelli 1–7</summary>'+
+    '<p class="small mut">Si ricarica una sola volta al giorno, alla prima '+
+    "esplorazione (mai dai menu), solo con il contenuto del livello "+
+    "posseduto. I livelli superiori si comprano qui con fatica e denaro.</p>"+
+    rows+"</details></div>";
+};
+
+// ---------- 3) Condividi Esperienza: una sola scheda nel negozio ----------
+const _shopStock172 = shopStock;
+shopStock = function(){
+  return _shopStock172().filter(id=>id!=="condividiExp");
+};
+let _inShop172=false;
+function expShareShop172(){
+  ensureV110State();
+  const v=G.v110, it=getItem("condividiExp");
+  const lock=itemUnlocked(it);
+  return '<div class="card"><h3>'+itemIcon(it,"big")+
+    " Condividi Esperienza</h3>"+
+    (v.expShareOwned
+      ?'<p class="mut">Dispositivo <b>'+(v.expShareOn?"attivo":"spento")+
+       "</b>: partecipanti 100% esperienza, compagni sani non partecipanti "+
+       (v.expShareOn?"<b>50%</b>":"<b>0%</b> (solo partecipanti)")+
+       ", esausti 0%.</p>"+
+       '<button class="'+(v.expShareOn?"btn-green":"btn-ghost")+
+       '" onclick="toggleExpShare()">'+
+       (v.expShareOn?"✅ Attivo — tocca per spegnere":
+                     "⛔ Spento — tocca per attivare")+"</button>"
+      :'<p class="mut">Ora i compagni sani non partecipanti guadagnano il '+
+       "<b>30%</b> dell'esperienza. Questo dispositivo permanente lo alza "+
+       "al <b>50%</b> (attivabile/disattivabile), senza il 100% a tutti "+
+       "che sbilancerebbe la guerra.</p>"+
+       (lock?'<span class="small">🔒 '+lock+"</span>"
+            :'<button class="btn-acc" '+(G.money<it.prezzo?"disabled":"")+
+             ' onclick="buyItem(\'condividiExp\')">Compra per '+
+             fmt(it.prezzo)+" ₽</button>"+
+             (G.money<it.prezzo?' <span class="small mut">Denaro insufficiente</span>':"")))+
+    "</div>";
+}
+const _expShareHtml172 = expShareHtml;
+expShareHtml = function(){
+  if(_inShop172) return expShareShop172();
+  return _expShareHtml172();
+};
+const _viewShop172 = viewShop;
+viewShop = function(){
+  _inShop172=true;
+  try{ return _viewShop172(); }
+  finally{ _inShop172=false; }
+};
+
+// ---------- 4) Mercato ridimensionato, cattura premiata ----------
+function marketEligible172(sp){
+  return !!(sp && isBaseForm(sp) && !sp.forma && sp.rarita<=1 &&
+    sp.bst<=520 && poolGate116(sp) && !isRestricted113(sp) &&
+    !isParadox116(sp));
+}
+function marketPrice172(mon){
+  return Math.round((marketValue(mon)*3.2+500+(G?G.day:1)*25)/10)*10;
+}
+function ordinaryMarketMon172(sp,level){
+  const mon=createMon(sp.key,level,{alpha:false,shiny:false});
+  mon.alpha=false; mon.shiny=false; mon.held=null;
+  mon.ivs=[0,1,2,3,4,5].map(()=>ri(5,18));
+  const neutral=NATURES.filter(n=>n[1]===n[2]).map(n=>n[0]);
+  mon.nature=choice(neutral.length?neutral:["Ardita"]);
+  if(mon.mintNature) delete mon.mintNature;
+  mon.ability=sp.abilita[0];
+  mon.origin172="mercato"; mon.marketSpecies172=sp.key;
+  mon.hp=statsOf(mon)[0];
+  return mon;
+}
+refreshMarketOffers = function(){
+  ensure172();
+  G.marketOffers=[];
+  const allyTypes=G.alliances[G.alliance];
+  const pools=[
+    ALL_SPECIES.filter(sp=>sp.tipi.includes(G.factionType)&&
+      marketEligible172(sp)),
+    ALL_SPECIES.filter(sp=>sp.tipi.some(t=>allyTypes.includes(t))&&
+      marketEligible172(sp))
+  ];
+  const range=wildLevelRange(G.day);
+  const band=[Math.max(2,range[0]-1),range[1]+2];
+  const used=new Set();
+  for(let i=0;i<2;i++){
+    let pool=pools[i].filter(sp=>!used.has(sp.key));
+    if(!pool.length) pool=pools[1].filter(sp=>!used.has(sp.key));
+    if(!pool.length) continue;
+    let picked=null;
+    for(let t=0;t<160&&pool.length;t++){
+      const sp=choice(pool);
+      const level=coherentLevelFor(sp,band[0],band[1]);
+      if(level!==null){ picked={sp:sp,level:level}; break; }
+    }
+    if(!picked){
+      // Forma base rimasta indietro rispetto alla fascia del giorno:
+      // resta in vendita al suo livello massimo credibile, non evolve
+      // gratis in una forma rara/evoluta.
+      const sp=choice(pool), r=speciesLevelRange(sp);
+      picked={sp:sp,level:clamp(band[0],r[0],r[1])};
+    }
+    used.add(picked.sp.key);
+    const mon=ordinaryMarketMon172(picked.sp,picked.level);
+    G.marketOffers.push({mon:mon,prezzo:marketPrice172(mon)});
+  }
+  ensure172().marketDay=G.day;
+};
+function marketOfferValid172(off){
+  if(!off||!off.mon) return false;
+  const mon=off.mon, sp=SPECIES[mon.sp];
+  return !!(sp&&marketEligible172(sp)&&!mon.alpha&&!mon.shiny&&
+    mon.origin172==="mercato"&&
+    mon.ivs.every(v=>v>=5&&v<=18)&&
+    NATURES.some(n=>n[0]===mon.nature&&n[1]===n[2])&&
+    mon.ability===sp.abilita[0]&&
+    off.prezzo===marketPrice172(mon)&&
+    levelCoherent(sp,mon.level));
+}
+function sanitizeMarket172(){
+  if(!G) return;
+  ensure172();
+  if(!Array.isArray(G.marketOffers)||G.marketOffers.length>2||
+     G.marketOffers.some(off=>!marketOfferValid172(off)))
+    refreshMarketOffers();
+}
+const _loadGame172 = loadGame;
+loadGame = function(){
+  const ok=_loadGame172.apply(this,arguments);
+  if(ok&&G){ ensure172(); sanitizeMarket172(); }
+  return ok;
+};
+viewMarket = function(){
+  sanitizeMarket172();
+  let offers="";
+  G.marketOffers.forEach(function(off,i){
+    offers+=monCard(off.mon,
+      '<button class="btn-acc" style="width:100%" '+
+      (G.money<off.prezzo?"disabled":"")+
+      ' onclick="buyMarketMon('+i+')">Compra per '+fmt(off.prezzo)+
+      " ₽</button>"+
+      '<div class="small center mut">Esemplare ordinario: IV 5–18, '+
+      "natura neutra, abilità base. Niente punti, fiducia o Pokédex "+
+      "«catturato».</div>"+
+      (isOwnType(off.mon)
+        ?'<div class="small center">✅ Tipo '+G.factionType+
+         ": può entrare in squadra</div>"
+        :'<div class="small center mut">Andrà nel Box (tipo diverso dal tuo)</div>'));
+  });
+  let sellable="";
+  for(const mon of G.box){
+    sellable+='<div class="kv"><span>'+
+      '<img src="'+spriteUrl(SPECIES[mon.sp].dex,mon.shiny)+
+      '" style="width:34px;height:34px;vertical-align:middle;'+
+      'image-rendering:pixelated" onerror="this.style.display=\'none\'"> '+
+      esc(monName(mon))+" Lv."+mon.level+'</span><span>'+
+      fmt(sellPriceInfo(mon).price)+' ₽ <span class="small mut">(×'+
+      sellPriceInfo(mon).mult.toFixed(2)+
+      ')</span> <button onclick="sellMonPrompt(\''+mon.uid+
+      '\')">Vendi</button></span></div>';
+  }
+  return "<h1>💱 Mercato Pokémon</h1>"+
+    '<div class="card v172-note"><p><b>Perché catturare conviene:</b> '+
+    "in natura trovi anche rari, epici, Alfa e cromatici, con IV migliori "+
+    "(2 IV a 25–31 alla cattura), punti guerra (tetto 35/giorno), "+
+    "Pokédex «catturato» e fiducia del capo (max +2/giorno, +12/guerra). "+
+    "Qui restano solo <b>2 offerte al giorno</b>, forme base Comuni/Non "+
+    "comuni ed esemplari ordinari, a prezzo di comodità: utili se ti manca "+
+    "una specie base, non una scorciatoia per la squadra.</p>"+
+    '<p class="small mut">Vendita automatica in base all\'alleanza del '+
+    "tipo: proprio tipo 110%, tipo alleato 100%, doppio tipo a cavallo "+
+    "80%, tipo nemico 60%. Comprare costa molto più del valore di "+
+    "rivendita: niente flip.</p></div>"+
+    '<div class="grid g2">'+
+    (offers||'<div class="card center mut">Nessuna offerta oggi.</div>')+
+    "</div>"+
+    '<div class="card"><h3>Vendi i Pokémon del Box</h3>'+
+    (sellable||'<p class="mut">Box vuoto: cattura Pokémon in esplorazione per venderli.</p>')+
+    "</div>"+mainMenu();
+};
+buyMarketMon = function(i){
+  sanitizeMarket172();
+  const off=G.marketOffers[i]; if(!off) return;
+  const mon=off.mon;
+  const toTeam=isOwnType(mon)&&G.team.length<TEAM_MAX;
+  if(!toTeam&&G.box.length>=G.boxCap){ toast("📦 Box pieno!"); return; }
+  if(!spendMoney(off.prezzo)){ toast("💸 Denaro insufficiente!"); return; }
+  mon.origin172="mercato"; mon.marketSpecies172=mon.sp;
+  if(toTeam) G.team.push(mon); else G.box.push(mon);
+  G.marketOffers.splice(i,1);
+  saveGame(true); render();
+  toast("💱 "+monName(mon)+(toTeam?" entra in squadra!":" va nel Box!")+
+    " Acquisto comodo: niente punti, fiducia o Pokédex catturato.");
+};
+// Cattura: qualità + fiducia cappata + Pokédex vero.
+const _tryCapture172 = tryCapture;
+tryCapture = function(ballId){
+  const foe=B&&B.foes&&B.foes[0]?B.foes[0].mon:null;
+  const v=ensure172();
+  const sp=foe?SPECIES[foe.sp]:null;
+  const wasCaught=!!(sp&&v&&(v.dexCaught[String(sp.key)]||
+    v.dexCaught[String(sp.baseDex||sp.dex)]));
+  const ended=_tryCapture172(ballId);
+  if(ended&&B&&B.result==="captured"&&foe&&sp){
+    foe.origin172="cattura";
+    if(foe.marketSpecies172) delete foe.marketSpecies172;
+    const ivBefore=foe.ivs.reduce((a,b)=>a+b,0);
+    if(!foe.alpha){
+      const idx=shuffle([0,1,2,3,4,5]).slice(0,foe.shiny?3:2);
+      for(const j of idx) foe.ivs[j]=Math.max(foe.ivs[j],ri(25,31));
+    }
+    let natureNote="";
+    const roleNatures=ROLE_NATURES[roleOf(sp)]||[];
+    if(!foe.alpha&&!roleNatures.includes(foe.nature)&&
+       Math.random()<0.5){
+      foe.nature=choice(roleNatures);
+      if(foe.mintNature) delete foe.mintNature;
+      natureNote=" Natura adatta al ruolo: "+foe.nature+".";
+    }
+    const maxHp=statsOf(foe)[0];
+    foe.hp=clamp(foe.hp,1,maxHp);
+    const ivAfter=foe.ivs.reduce((a,b)=>a+b,0);
+    B.log.push("🔴 Cattura premiata: IV "+ivBefore+"→"+ivAfter+
+      "/186"+(foe.alpha?" (Alfa: 3 IV perfetti)":"")+"."+natureNote+
+      " Pokédex: "+sp.nome+" segnato come catturato.");
+    markCaught(sp.key);
+    let trustGain=0; const reasons=[];
+    if(v.trustOwnDay!==G.day&&isOwnType(foe)){
+      trustGain++; reasons.push("prima cattura del tuo tipo oggi");
+      v.trustOwnDay=G.day;
+    }
+    if(!wasCaught){ trustGain++; reasons.push("nuova specie nel Pokédex"); }
+    trustGain=Math.min(trustGain,2-v.trustToday,12-v.trustWar);
+    if(trustGain>0){
+      v.trustToday+=trustGain; v.trustWar+=trustGain;
+      ensure144().bonus=(ensure144().bonus||0)+trustGain;
+      B.log.push("🎖️ Fiducia del capo +"+trustGain+" ("+
+        reasons.slice(0,trustGain).join(", ")+"; tetto catture "+
+        v.trustWar+"/12 in guerra).");
+      if(typeof checkTrust145==="function") checkTrust145();
+      else if(typeof checkUnlocks144==="function") checkUnlocks144();
+    }
+    saveGame(true);
+  }
+  return ended;
+};
+// Spiegazione anche al momento di lanciare la Ball.
+const _battleBallPrompt172 = battleBallPrompt;
+battleBallPrompt = function(){
+  _battleBallPrompt172();
+  try{
+    const el=document.getElementById("modal");
+    if(el&&el.innerHTML&&!el.innerHTML.includes("Catturare conviene")){
+      el.innerHTML=el.innerHTML.replace("</p>",
+        '<br><span class="mut small"><b>Catturare conviene:</b> punti '+
+        "guerra (tetto 35/giorno), Pokédex catturato, fiducia capo "+
+        "cappata e IV migliori. Al mercato trovi solo basi ordinarie "+
+        "e care.</span></p>");
+    }
+  }catch(e){}
+};
 
 
 // ---------- AVVIO ----------
