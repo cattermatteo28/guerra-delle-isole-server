@@ -26,18 +26,20 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.61";
+const VERSION = "1.62";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
 const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
 const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
 const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
-  "Marker online con stemma alleanza, classifica giocatori reali, dungeon piu grandi.";
+  "Stanze dungeon parallele: massimo 4 giocatori reali per istanza.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
 const DUNGEON_MAX_ENEMY = 2;
+// v1.62 stanze parallele: massimo 4 umani contemporanei/istanza.
+const DUNGEON_ROOM_CAPACITY = 4;
 
 const TYPES = ["Normale","Fuoco","Acqua","Erba","Elettro","Ghiaccio",
   "Lotta","Veleno","Terra","Volante","Psico","Coleottero","Roccia",
@@ -216,6 +218,7 @@ function ensureWar(war){
     war.finishedBy = {};
   if(!war.presence || typeof war.presence !== "object")
     war.presence = {};
+  ensureDungeonRooms162(war);
   if(!war.chat || typeof war.chat !== "object") war.chat = {};
   if(!war.pvp || typeof war.pvp !== "object") war.pvp = {};
   if(!Array.isArray(war.pvp.challenges)) war.pvp.challenges = [];
@@ -291,6 +294,7 @@ function createWar(name, dayLengthHours, settingsInput){
     dayStartedAt: null, alliances, slots,
     ledger: [], accounts: {}, // tokenHash -> {nick,pinSalt,pinHash,slotId,creator}
     finishedBy: {}, presence: {}, chat: {},
+    dungeonRooms162: { day: 1, assignments: {} },
     pvp: { challenges: [], battles: [], cooldowns: {} },
     processedDays: []
   };
@@ -314,6 +318,7 @@ function startWar(war){
   war.day = 1;
   war.dayStartedAt = war.startedAt;
   war.finishedBy = {};
+  war.dungeonRooms162 = { day: 1, assignments: {} };
   for(const pres of Object.values(war.presence))
     if(pres) pres.dungeon = null;
   saveDb();
@@ -326,6 +331,108 @@ function totals(war){
   for(const t of TYPES) alliance[allianceOf(war, t)] += faction[t];
   return { faction, alliance };
 }
+
+// ---------- v1.62 stanze dungeon parallele ----------
+// Stessa mappa/seed giornaliero, istanze separate da max 4 umani.
+// Assegnazione autoritativa riservata e stabile per giornata:
+// rientrare lo stesso giorno rimette nella stessa stanza anche se
+// nel frattempo si e' usciti/finita la run. Scelta bilanciata:
+// prima stanza con posto e quota alleanza libera (2+2 con umani
+// pari; quota proporzionale se le alleanze umane sono sbilanciate;
+// guerra con <=4 umani = una sola stanza). Il quinto giocatore in
+// una guerra bilanciata apre la Stanza 2.
+function ensureDungeonRooms162(war){
+  if(!war || typeof war !== "object") return null;
+  const cur = war.dungeonRooms162;
+  if(!cur || typeof cur !== "object" || cur.day !== war.day ||
+     !cur.assignments || typeof cur.assignments !== "object"){
+    war.dungeonRooms162 = { day: war.day, assignments: {} };
+    // Migrazione guerra esistente a meta' giornata: chi e' gia' in
+    // dungeon viene assegnato in ordine deterministico di slot.
+    if(Array.isArray(war.slots) && war.presence && war.alliances){
+      const inside = war.slots
+        .filter(sl => sl.kind === "player" &&
+          war.presence[sl.id] && war.presence[sl.id].dungeon &&
+          war.presence[sl.id].dungeon.inDungeon &&
+          war.presence[sl.id].dungeon.day === war.day)
+        .sort((a, b) => a.id < b.id ? -1 : 1);
+      for(const sl of inside) assignDungeonRoom162(war, sl, true);
+    }
+  } else {
+    // Pulisci assegnazioni di slot non piu' umani/valide.
+    for(const [slotId, room] of
+        Object.entries(war.dungeonRooms162.assignments)){
+      const sl = Array.isArray(war.slots)
+        ? war.slots.find(x => x.id === slotId) : null;
+      if(!sl || sl.kind !== "player" ||
+         !Number.isInteger(room) || room < 1)
+        delete war.dungeonRooms162.assignments[slotId];
+    }
+  }
+  return war.dungeonRooms162;
+}
+function assignDungeonRoom162(war, slot, migrating){
+  if(!war || !slot || slot.kind !== "player") return null;
+  // Evita ricorsione ensure->assign->ensure in migrazione.
+  if(!war.dungeonRooms162 || war.dungeonRooms162.day !== war.day)
+    war.dungeonRooms162 = { day: war.day, assignments: {} };
+  const rooms = war.dungeonRooms162;
+  if(rooms.assignments[slot.id]) return rooms.assignments[slot.id];
+  const humans = war.slots.filter(sl => sl.kind === "player");
+  const counts = { Aurora: 0, Crepuscolo: 0 };
+  for(const h of humans) counts[allianceOf(war, h.faction)]++;
+  const myAlliance = allianceOf(war, slot.faction);
+  const quota = humans.length <= DUNGEON_ROOM_CAPACITY
+    ? DUNGEON_ROOM_CAPACITY
+    : Math.max(1, Math.min(DUNGEON_ROOM_CAPACITY,
+        Math.round(DUNGEON_ROOM_CAPACITY *
+          counts[myAlliance] / Math.max(1, humans.length))));
+  const byRoom = {};
+  for(const [slotId, room] of Object.entries(rooms.assignments)){
+    const sl = slotOf(war, slotId);
+    if(!sl) continue;
+    byRoom[room] = byRoom[room] ||
+      { total: 0, Aurora: 0, Crepuscolo: 0 };
+    byRoom[room].total++;
+    byRoom[room][allianceOf(war, sl.faction)]++;
+  }
+  let chosen = null;
+  for(let room = 1; ; room++){
+    const r = byRoom[room] || { total: 0, Aurora: 0, Crepuscolo: 0 };
+    if(r.total < DUNGEON_ROOM_CAPACITY && r[myAlliance] < quota){
+      chosen = room; break;
+    }
+    if(room > humans.length + 2){ chosen = room; break; }
+  }
+  rooms.assignments[slot.id] = chosen;
+  if(!migrating) saveDb(); // assegnazione persistita subito
+  return chosen;
+}
+function dungeonRoomInfo162(war, slotId){
+  ensureDungeonRooms162(war);
+  const room = slotId
+    ? war.dungeonRooms162.assignments[slotId] : null;
+  if(!room) return null;
+  const now = Date.now();
+  let assigned = 0, present = 0;
+  const presentAlliances = { Aurora: 0, Crepuscolo: 0 };
+  for(const [id, r] of
+      Object.entries(war.dungeonRooms162.assignments)){
+    if(r !== room) continue;
+    assigned++;
+    const pres = war.presence[id];
+    const d = pres && pres.dungeon;
+    if(d && d.inDungeon && d.day === war.day &&
+       now - (pres.lastSeen || 0) < 25000){
+      present++;
+      const sl = slotOf(war, id);
+      if(sl) presentAlliances[allianceOf(war, sl.faction)]++;
+    }
+  }
+  return { day: war.day, room, present, assigned,
+    capacity: DUNGEON_ROOM_CAPACITY, presentAlliances };
+}
+
 // v1.54: chi può vedere/incontrare in dungeon il giocatore
 // viewerSlotId. Solo giocatori nello stesso dungeon (giorno,
 // tema, piano) con presenza fresca; ordinamento deterministico
@@ -341,6 +448,8 @@ function dungeonVisibleIds(war, viewerSlotId){
   if(!me || !myD || !myD.inDungeon) return out;
   const now = Date.now();
   const myAlliance = allianceOf(war, me.faction);
+  const myRoom = myD.day === war.day
+    ? assignDungeonRoom162(war, me) : null;
   const cand = [];
   for(const s of war.slots){
     if(s.kind !== "player" || s.id === me.id) continue;
@@ -351,6 +460,9 @@ function dungeonVisibleIds(war, viewerSlotId){
     // v1.60: tema ignorato — se warSeed/tema locale divergeva,
     // gli amici stesso giorno/piano non si vedevano mai.
     if(d.day !== myD.day || d.floor !== myD.floor) continue;
+    // v1.62: istanze parallele isolate (presenza/bussola/PvP).
+    if(d.day === war.day &&
+       assignDungeonRoom162(war, s) !== myRoom) continue;
     cand.push({ id: s.id,
       ally: allianceOf(war, s.faction) === myAlliance,
       dist: Math.abs(d.x - myD.x) + Math.abs(d.y - myD.y) });
@@ -381,6 +493,10 @@ function publicState(war, mySlotId){
     let presence = pres ? clone(pres) : null;
     const inView = s.id === mySlotId || visible.has(s.id);
     if(presence && !inView) presence.dungeon = null;
+    if(presence && presence.dungeon &&
+       presence.dungeon.day === war.day)
+      presence.dungeon.room162 =
+        war.dungeonRooms162.assignments[s.id] || null;
     return { slotId: s.id, name: s.name, faction: s.faction,
       alliance: allianceOf(war, s.faction), points: s.points || 0,
       online: !!(pres && now - (pres.lastSeen || 0) < 25000),
@@ -409,6 +525,8 @@ function publicState(war, mySlotId){
     pendingSettings: clone(war.pendingSettings),
     creatorSlotId: war.creatorSlotId,
     dungeonSeed: war.dungeonSeed,
+    dungeonRoom162: mySlotId
+      ? dungeonRoomInfo162(war, mySlotId) : null,
     serverNow: now, dayStartedAt: war.dayStartedAt,
     dayEndsAt: dayEndsAt(war),
     alliances: war.alliances, factionPoints: t.faction,
@@ -930,6 +1048,8 @@ const server = http.createServer(async (req, res) => {
             y: Number.isFinite(Number(d.y)) ? Number(d.y) : 0
           };
           if(!dungeon.inDungeon) dungeon = null;
+          if(dungeon && mySlot && dungeon.day === war.day)
+            dungeon.room162 = assignDungeonRoom162(war, mySlot);
         }
         const key = me.slotId || ("pending:" + me.nick.toLowerCase());
         war.presence[key] = {
@@ -950,10 +1070,16 @@ const server = http.createServer(async (req, res) => {
               online: !!(pres && now - (pres.lastSeen || 0) < 25000),
               finished: !!war.finishedBy[sl.id],
               dungeonVisible: !!(pres && pres.dungeon),
-              presence: pres ? clone(pres) : null };
+              presence: (() => { const c = pres ? clone(pres) : null;
+                if(c && c.dungeon && c.dungeon.day === war.day)
+                  c.dungeon.room162 =
+                    war.dungeonRooms162.assignments[sl.id] || null;
+                return c; })() };
           });
         return send(res, 200, { ok: true, serverNow: now,
-          version: VERSION, players });
+          version: VERSION, players,
+          dungeonRoom162: me.slotId
+            ? dungeonRoomInfo162(war, me.slotId) : null });
       }
 
       // POST /wars/:id/sync {presence, chatSince} — anche pending.
@@ -975,6 +1101,8 @@ const server = http.createServer(async (req, res) => {
             y: Number.isFinite(Number(d.y)) ? Number(d.y) : 0
           };
           if(!dungeon.inDungeon) dungeon = null;
+          if(dungeon && mySlot && dungeon.day === war.day)
+            dungeon.room162 = assignDungeonRoom162(war, mySlot);
         }
         const key = me.slotId || ("pending:" + me.nick.toLowerCase());
         war.presence[key] = {
@@ -1026,6 +1154,8 @@ const server = http.createServer(async (req, res) => {
         if(war.status !== "open")
           return send(res, 409, { error: "guerra-chiusa" });
         war.finishedBy[mySlot.id] = Date.now();
+        if(war.presence[mySlot.id])
+          war.presence[mySlot.id].dungeon = null;
         const humans = war.slots.filter(s => s.kind === "player");
         let advanced = false;
         if(humans.length >= 1 &&
@@ -1191,9 +1321,12 @@ const server = http.createServer(async (req, res) => {
           const tgD = tgPres && tgPres.dungeon;
           if(!myD || !myD.inDungeon || !tgD || !tgD.inDungeon)
             return send(res, 409, { error: "presenza-dungeon" });
-          if(myD.day !== tgD.day || myD.theme !== tgD.theme ||
-             myD.floor !== tgD.floor)
+          if(myD.day !== tgD.day || myD.floor !== tgD.floor)
             return send(res, 409, { error: "dungeon-diverso" });
+          if(myD.day === war.day &&
+             assignDungeonRoom162(war, mySlot) !==
+             assignDungeonRoom162(war, target))
+            return send(res, 409, { error: "stanza-diversa" });
           if(Math.abs(myD.x - tgD.x) + Math.abs(myD.y - tgD.y) > 1)
             return send(res, 409, { error: "troppo-lontano" });
           // Cap v1.54: la sfida è possibile solo tra giocatori
@@ -1409,5 +1542,6 @@ if(require.main === module){
 module.exports = { server, createWar, startWar, advanceDay, totals,
   classifySource, SOURCE_CAPS, initStorage, persistNow, catchUpDays,
   ensureWar, sanitizeSettings, publicState, dungeonVisibleIds,
-  DUNGEON_MAX_ALLY, DUNGEON_MAX_ENEMY,
+  ensureDungeonRooms162, assignDungeonRoom162, dungeonRoomInfo162,
+  DUNGEON_MAX_ALLY, DUNGEON_MAX_ENEMY, DUNGEON_ROOM_CAPACITY,
   _db: () => DB, _storageMode: () => storageMode };
