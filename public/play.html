@@ -27304,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.75";
+const APP_VERSION_155 = "1.76";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -31817,6 +31817,775 @@ if(typeof sync140 === "function"){
     });
   };
 }
+
+
+// ============================================================
+// PATCH_V176 — Manuale Regole nelle Impostazioni + Torneo dei
+// Campioni a qualificazione vera. Entrambi i modi.
+// 1) Impostazioni: sezione "Regole — Manuale di istruzioni"
+//    completa, navigabile (categorie) e ricercabile; via le
+//    schede regole sparse da Guerra/Guerra e Statistiche.
+// 2) Torneo: per ogni fazione entra SOLO il primo del registro
+//    punti della fazione (capo, NPC e giocatori veri sullo
+//    stesso piano; offline tu contro capo+4 NPC, online i 5
+//    slot server). Se non sei primo non partecipi: sei
+//    spettatore, il rappresentante della tua fazione gioca e
+//    i suoi bonus vanno a lui/alla fazione. Spareggio a pari
+//    punti: sorteggio sigillato deterministico. Online lo
+//    snapshot e' del server alla chiusura del giorno 30 e il
+//    tabellone/bonus sono autorevoli sul server; offline
+//    simulazioni deterministiche passo-passo da spettatore.
+//    Torneo gia' iniziato con partite accreditate prima della
+//    v1.76: grandfathering, niente bonus doppi/revocati.
+// ============================================================
+const PATCH_V176 = true;
+(function(){
+  try{
+    if(typeof document === "undefined" || !document.head ||
+       !document.createElement) return;
+    const st = document.createElement("style");
+    st.id = "css-v176";
+    st.textContent = [
+      ".manual176 summary{cursor:pointer;font-weight:900;padding:10px 0}",
+      ".manual176 li{margin:6px 0;line-height:1.45}",
+      ".manual176-chip{margin:3px}",
+      ".qual176{border:2px solid #ffcb05}",
+      ".qual176-ok{border-color:#39d98a}",
+      ".qual176-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)}",
+      ".qual176-row:last-child{border-bottom:none}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }catch(e){}
+})();
+
+// ---------- 1) MANUALE REGOLE (Impostazioni) ----------
+const MANUAL176 = [
+ {id:"obiettivo", icon:"⚔️", title:"Obiettivo e guerra di 30 giorni", body:
+  "<li>18 fazioni monotipo vengono divise a sorte in <b>Alleanza Aurora</b> e <b>Alleanza Crepuscolo</b> (9 contro 9) per una guerra di <b>30 giornate</b>.</li>" +
+  "<li>Scegli una fazione (o casuale) e uno starter del suo tipo al livello 5. In squadra possono stare solo Pokémon che includono il tipo della tua fazione; gli altri catturati vanno nel Box e possono essere venduti.</li>" +
+  "<li><b>Registro unico dei punti:</b> i punti di una fazione sono la somma dei suoi combattenti (capo incluso, tu incluso nella tua) e quelli di un'alleanza la somma delle sue 9 fazioni. Nessun totale è inventato.</li>" +
+  "<li>Con almeno <b>100 pt</b> di distacco scatta la Pressione, con <b>300 pt</b> il Dominio: chi è avanti guadagna un poco di più ma i suoi errori costano di più; chi è indietro ha la Rimonta e gli NPC spingono per recuperare. Il margine è sempre mostrato sotto la barra guerra.</li>" +
+  "<li>Al giorno 30, dopo la battaglia finale, il <b>Torneo dei Campioni</b> assegna gli ultimi punti prima dell'esito: può ribaltare una guerra tirata, non una già decisa.</li>"},
+ {id:"giornata", icon:"🏘️", title:"La giornata e il Villaggio", body:
+  "<li>Ogni giornata esplori il dungeon del giorno, poi rientri al Villaggio. Servizi: Quartier Generale del capo, Negozio, Box, Mercato Pokémon, Banca, Allenamento, Missioni/Ordini, Strumenti Guerra e <b>Fine giornata</b>. Non esiste un Centro di cura gratuito: la squadra si cura rientrando dal dungeon e a ogni nuova giornata.</li>" +
+  "<li>Durante un dungeon i servizi del Villaggio e il Box sono bloccati: hai solo <b>Squadra</b> e <b>Zaino</b> (sopravvivenza). Ritirarsi costa punti; la sconfitta totale costa denaro e punti guerra e chiude la giornata.</li>" +
+  "<li>Le missioni giornaliere e gli Ordini del capo danno denaro, oggetti, punti e fiducia. Il rango (10 gradi) cresce coi punti personali e dà benefici cumulativi, ma la fama rende i nemici più preparati.</li>"},
+ {id:"dungeon", icon:"🗺️", title:"Dungeon: esplorazione e sopravvivenza", body:
+  "<li>18 dungeon tematici, nebbia di guerra, più piani andando avanti nella guerra. L'uscita è sull'ultimo piano, in posizione casuale, e circa l'80% delle volte è guardata da un allenatore statico <b>oppure</b> da un Colosso, mai entrambi.</li>" +
+  "<li>La fonte curativa <b>non è garantita</b> (circa metà dei dungeon). Accampamenti alleati danno supporto, quelli nemici rischio e bottino. Gli eventi casuali non hanno un'opzione gratis per ignorarli: ogni scelta ha costi e rischi mostrati.</li>" +
+  "<li>Allenatori statici: se entri nella loro linea di vista (2 caselle) la <b>sfida è obbligatoria</b>, la squadra avversaria è segreta e vedi lo stemma della sua alleanza. Anche i rivali vaganti nemici sfidano obbligatoriamente; gli alleati sono una scelta.</li>" +
+  "<li>Il <b>Colosso</b> è un super-Pokémon senza fazione, tipo Alfa potenziato, presente in circa il 20% dei dungeon: aggirabile, ma ricco se sconfitto.</li>" +
+  "<li>Online il dungeon è condiviso (stessa mappa del giorno) in stanze parallele da massimo <b>4 giocatori reali</b>, nebbia personale, timer dungeon scelto dal creatore.</li>"},
+ {id:"battaglie", icon:"💥", title:"Battaglie: regole canoniche", body:
+  "<li>Turni canonici: priorità, Velocità e Distortozona decidono l'ordine; <b>cambiare Pokémon o usare uno strumento consuma l'azione</b> del turno. Le mosse vietate in quel momento sono grigie con il motivo; se nessuna mossa è selezionabile parte Scontro.</li>" +
+  "<li>938 mosse con descrizione dell'effetto, potenza e precisione ovunque; tipi, stati, meteo e terreni separati e canonici, abilità, strumenti tenuti e Megaevoluzioni funzionano come nei giochi originali (semplificazioni dichiarate nelle descrizioni).</li>" +
+  "<li>In <b>lotta doppia</b>, se il bersaglio singolo scelto è già esausto prima che la mossa parta, l'attacco si reindirizza sull'altro avversario attivo, come nei giochi canonici.</li>" +
+  "<li>Contro allenatori, rivali, boss e nel Torneo non si fugge; la resa resta possibile con le sue conseguenze. Dai selvatici si può fuggire.</li>" +
+  "<li>IV e nature sono <b>casuali canonici</b>. Eccezione dichiarata: gli Alfa hanno 3 IV elevati e natura adatta al ruolo. Cromatici: 1/4096; Alfa: 0,5%.</li>"},
+ {id:"cattura", icon:"🔴", title:"Cattura, squadra, Box e Pokédex", body:
+  "<li>Catturare conviene: punti guerra (tetto <b>35/giorno</b> anti-farm), Pokédex «catturato» vero e fiducia del capo (max +2/giorno, +12/guerra). Comprare al mercato non dà punti, fiducia né Pokédex catturato.</li>" +
+  "<li>Squadra massimo 6, solo del tuo tipo (i doppi tipi valgono se uno dei due è il tuo). Evoluzioni ai livelli originali, condizioni speciali anticipate per la guerra di 30 giorni; in caso di evoluzione ramificata scegli tu.</li>" +
+  "<li>315 MT trovabili con compatibilità originale; il tutor del capo (fiducia 75) insegna gratis 5 mosse forti del tuo tipo. Condividi Esperienza: base 30% ai compagni sani, dispositivo in negozio dal giorno 5 lo alza al 50%.</li>" +
+  "<li>Leggendari, mitici e Ultracreature combattono <b>solo per i capi fazione</b>: non si catturano e non vengono prestati. I Pokémon Paradosso compaiono solo dal giorno 21.</li>"},
+ {id:"economia", icon:"💰", title:"Economia: negozio, EsploraKit e mercato", body:
+  "<li>Il denaro è scarso e ha valore: prezzi alti, vendite automatiche in base all'alleanza del tipo (tuo tipo 110%, alleato 100%, a cavallo 80%, nemico 60%), niente arbitraggi.</li>" +
+  "<li><b>EsploraKit:</b> ricarica una volta al giorno alla prima esplorazione, solo col contenuto del livello posseduto, nessun bonus gratuito. I livelli 2–7 si comprano in negozio con fatica e denaro (tabella espandibile).</li>" +
+  "<li><b>Mercato Pokémon:</b> bacheca annunci incerta di catture non utili alla fazione del venditore. Offline annunci NPC simulati (stock 0–5, anche giorni vuoti, tuo tipo mai garantito); online annunci veri dei giocatori più NPC. Il mercato è una speranza giornaliera, catturare è la via certa.</li>" +
+  "<li>Strumenti rari: Mentine molto rare (max 2 trovate per guerra), Capsula Abilità rara (scambia solo le due abilità regolari, mai la nascosta; max 3 trovate per guerra), Tappi per IV, mercante errante con pezzi esclusivi a ricarico.</li>"},
+ {id:"capo", icon:"👑", title:"Capo fazione, fiducia e boss", body:
+  "<li>Ogni capo è strettamente monotipo, con squadra canonica e leggendario esclusivo nelle sfide avanzate. Al Quartier Generale: Ordini, consigli e fiducia 0–100.</li>" +
+  "<li>Ricompense fiducia: 25 strumento tenuto raro, 50 allenamento speciale, <b>75 tutor mosse</b>, <b>100 Master Ball</b> e titolo di Vicecomandante.</li>" +
+  "<li>Scala boss: giorno 5 luogotenente, 10 comandante, 15 capo senza leggendario, 20 capo completo, 25 capo con leggendario, 30 capo finale. Squadra avversaria in anteprima esatta prima di combattere; saltare un boss regala punti all'avversario.</li>"},
+ {id:"torneo", icon:"🏆", title:"Torneo dei Campioni: qualificazione", body:
+  "<li>Al giorno 30 si sfidano 18 campioni, <b>uno per fazione: il primo del registro punti della sua fazione</b>. Capo, NPC e giocatori veri sono sullo stesso piano: se non sei primo nella tua fazione, <b>non partecipi</b>.</li>" +
+  "<li>La classifica interna e il distacco dal primo sono sempre visibili in Guerra e Statistiche e in Classifica: l'evento va conquistato durante i 30 giorni, non è un diritto.</li>" +
+  "<li>A pari punti decide un <b>sorteggio sigillato deterministico</b> (stesso esito per tutti, dichiarato in classifica).</li>" +
+  "<li>Chi non si qualifica è <b>spettatore</b>: segue il tabellone partita per partita; il rappresentante della sua fazione gioca e i bonus delle sue vittorie (preliminari 40, ottavi 60, quarti 90, semifinali 140, finale 220 pt) vanno a lui e alla fazione.</li>" +
+  "<li>Eliminazione diretta con teste di serie per punti fazione, squadra curata tra un turno e l'altro, nessuna punizione se perdi: vieni solo eliminato. Online la qualificazione è fotografata dal server alla chiusura del giorno 30 e tabellone/bonus sono autorevoli sul server.</li>"},
+ {id:"punti", icon:"⚖️", title:"Punti guerra: fonti e tetti", body:
+  "<li>Le azioni rischiose rendono di più: boss e torneo in testa, poi rivali vaganti, assalto al campo nemico, allenatori, eventi, missioni e Strumenti Guerra. Catture: massimo 35 pt/giorno.</li>" +
+  "<li>Sconfitta totale: malus punti e denaro. Fuga e resa evitano il malus da sconfitta totale, ma contro boss/rivali l'avversario guadagna punti.</li>" +
+  "<li>Online il server accetta i punti con tetti anti-cheat per fonte e giorno e transazioni idempotenti: ricaricare o risincronizzare non duplica mai i punti.</li>"},
+ {id:"online", icon:"🌐", title:"Online: guerre con amici", body:
+  "<li>Accesso con nickname e PIN prima della fazione; partite <b>pubbliche</b> (in lista, senza codice) o <b>private</b> (solo con codice invito). La guerra parte quando il creatore preme <b>Avvia guerra</b>.</li>" +
+  "<li>I giocatori veri sostituiscono gli NPC negli slot delle fazioni; gli NPC riempiono i posti liberi e guadagnano solo da simulazione, gli umani solo da azioni vere. Giornata comune: avanza quando tutti hanno finito o alla scadenza scelta dal creatore.</li>" +
+  "<li>Dungeon condiviso in stanze da max 4, marker con stemma alleanza, bussola, PvP consensuale tra alleanze (vittoria +40, sconfitta −20, rifiuto −15 e +10 all'altro), chat fazione/alleanza/globale.</li>" +
+  "<li><b>Comunella:</b> fino a 4 alleati insieme, stessa stanza, nebbia condivisa solo tra compagni, chat di gruppo e aiuto in battaglia 2v2 senza bottino duplicato.</li>" +
+  "<li>Versione iPhone sul web con cross-play Android/iPhone sullo stesso server. Salvataggi offline e online sono separati e non si sovrascrivono mai.</li>"},
+ {id:"salvataggi", icon:"💾", title:"Salvataggi, impostazioni e aggiornamenti", body:
+  "<li>Salvataggio automatico locale, separato offline/online; esporta/importa da Impostazioni riguarda solo lo slot attivo. Ogni aggiornamento si installa sopra il precedente conservando i salvataggi.</li>" +
+  "<li>Da Impostazioni: animazioni, suoni, volume, vibrazione, notifiche chat, controllo aggiornamenti e questo manuale. Su iPhone web l'aggiornamento è il ricaricamento della pagina.</li>" +
+  "<li>Fan game personale con nomi e sprite Nintendo/Game Freak: non è pubblicabile sugli store.</li>"}
+];
+let manualQuery176 = "";
+function norm176(s){
+  return String(s || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+function manualHtml176(){
+  const chips = [["", "Tutto"], ["torneo", "🏆 Torneo"],
+    ["dungeon", "🗺️ Dungeon"], ["battaglie", "💥 Battaglie"],
+    ["mercato", "💱 Mercato"], ["punti", "⚖️ Punti"],
+    ["online", "🌐 Online"]].map(function(c){
+      return '<button class="manual176-chip" onclick="' +
+        "setManualQuery176('" + c[0] + "')\">" + c[1] + "</button>";
+    }).join("");
+  const sections = MANUAL176.map(function(sec, i){
+    return '<details class="h114-details manual176-section" ' +
+      'data-manual176="' + sec.id + '"' + (i === 0 ? " open" : "") +
+      '><summary>' + sec.icon + " " + esc(sec.title) +
+      '</summary><ul class="manual176">' + sec.body + "</ul></details>";
+  }).join("");
+  return '<div class="card manual176" id="manual176"><h3>📖 Regole — ' +
+    'Manuale di istruzioni</h3>' +
+    '<p class="small mut">Tutte le regole del gioco in un posto solo, ' +
+    'aggiornate ai sistemi attuali. Cerca una parola o tocca una ' +
+    'categoria.</p>' +
+    '<input id="manual176-q" style="width:100%;padding:12px" ' +
+    'placeholder="Cerca nel manuale… (es. torneo, mercato, fiducia)" ' +
+    'value="' + esc(manualQuery176) + '" ' +
+    'oninput="filterManual176(this.value)">' +
+    '<div style="margin:6px 0">' + chips + "</div>" +
+    '<p class="small mut" id="manual176-count">' + MANUAL176.length +
+    " sezioni</p>" + sections + "</div>";
+}
+function filterManual176(q){
+  manualQuery176 = String(q || "");
+  const needle = norm176(manualQuery176).trim();
+  let shown = 0;
+  try {
+    const secs = document.querySelectorAll(".manual176-section");
+    secs.forEach(function(el){
+      const hit = !needle ||
+        norm176(el.textContent).includes(needle) ||
+        norm176(el.getAttribute("data-manual176") || "")
+          .includes(needle);
+      el.style.display = hit ? "" : "none";
+      if(hit){ shown++; if(needle) el.open = true; }
+    });
+    const count = document.getElementById("manual176-count");
+    if(count) count.textContent = shown + " sezioni" +
+      (needle ? " per «" + manualQuery176 + "»" : "");
+  } catch(e){}
+  return shown;
+}
+function setManualQuery176(q){
+  manualQuery176 = String(q || "");
+  try {
+    const input = document.getElementById("manual176-q");
+    if(input) input.value = manualQuery176;
+  } catch(e){}
+  return filterManual176(manualQuery176);
+}
+const _viewSettings176 = viewSettings;
+viewSettings = function(){
+  const html = _viewSettings176();
+  if(html.includes('id="manual176"')) return html;
+  const markers = ['<div class="card"><h3>⬆️ Aggiornamenti',
+    '<div class="card"><h3>💾 Esporta', '<div class="menu">'];
+  for(const marker of markers)
+    if(html.includes(marker))
+      return html.replace(marker, manualHtml176() + marker);
+  return html + manualHtml176();
+};
+// Via le schede regole sparse: il manuale vive nelle Impostazioni.
+function stripRules176(html){
+  return String(html)
+    .replace(/<details[^>]*><summary>[^<]*Regole[\s\S]*?<\/details>/g, "")
+    .replace(/<div class="card"><h3>[^<]*Regole[\s\S]*?<\/div>/g, "")
+    .replace(/<div class="card"><h3>⚖️ Punti guerra \(v1\.37\)[\s\S]*?<\/div>/g, "");
+}
+
+// ---------- 2) QUALIFICAZIONE TORNEO ----------
+function hash176(str){
+  let h = 2166136261;
+  const s = String(str);
+  for(let i = 0; i < s.length; i++){
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function serverState176(){
+  try { return (typeof cfg140 === "function" &&
+    cfg140().lastState) || null; } catch(e){ return null; }
+}
+function contenders176(tipo){
+  ensureLedger131();
+  const st = serverState176();
+  let list;
+  if(typeof isOnline140 === "function" && isOnline140() && st &&
+     Array.isArray(st.slots) && st.slots.length){
+    const myId = cfg140().slotId;
+    list = st.slots.filter(s => s.faction === tipo).map(s => ({
+      tipo:tipo, nome:s.id === myId ? "Tu ⭐" : s.name,
+      id131:s.id, punti:s.points || 0, kind:s.kind,
+      leader:!!s.leader, isPlayer:s.id === myId }));
+  } else {
+    list = rosterOf131(tipo).map(p => ({
+      tipo:tipo, nome:p.nome, id131:p.id131, punti:p.punti || 0,
+      kind:p.kind131 || "npc", leader:!!p.leader131,
+      isPlayer:false }));
+    if(tipo === G.factionType)
+      list.push({ tipo:tipo, nome:"Tu ⭐", id131:"player-local",
+        punti:G.playerPoints || 0, kind:"player", leader:false,
+        isPlayer:true });
+  }
+  const seed = (G && G.warSeed) || 0;
+  list.forEach(c => { c.tie176 = hash176(seed + "|" + tipo + "|" +
+    c.id131); });
+  list.sort((a, b) => (b.punti - a.punti) ||
+    (b.tie176 - a.tie176) || (a.id131 < b.id131 ? -1 : 1));
+  list.forEach((c, i) => { c.rank176 = i + 1; });
+  return list;
+}
+function championOf176(tipo){
+  const list = contenders176(tipo);
+  const top = list[0];
+  return Object.assign({}, top, {
+    alliance:allianceOf131(tipo),
+    tieAtTop176:list.length > 1 && list[1].punti === top.punti,
+    standings176:list });
+}
+function myQualification176(){
+  const list = contenders176(G.factionType);
+  const idx = list.findIndex(c => c.isPlayer);
+  const me = idx >= 0 ? list[idx] : null;
+  return { list:list, me:me, rank176:idx + 1,
+    qualified176:idx === 0, representative176:list[0],
+    gap176:idx > 0 && me ? list[0].punti - me.punti : 0 };
+}
+function qualificationCard176(){
+  if(!G) return "";
+  const q = myQualification176();
+  const rows = q.list.map(function(c){
+    return '<div class="qual176-row"><span>' + c.rank176 + ". " +
+      (c.leader ? "👑 " : "") + (c.isPlayer ? "⭐ " : "") +
+      esc(c.nome) + (c.kind === "player" && !c.isPlayer
+        ? ' <span class="small mut">(giocatore)</span>' : "") +
+      (c.rank176 === 1 ? ' <b>🏆 qualificato ora</b>' : "") +
+      "</span><b>" + fmt(c.punti) + " pt</b></div>";
+  }).join("");
+  const status = q.qualified176
+    ? "✅ <b>Ora sei primo</b>: se la guerra finisse adesso " +
+      "rappresenteresti la " + esc(villageOf(G.factionType).fazione) +
+      " nel Torneo dei Campioni. Difendi il primato fino al giorno 30!"
+    : "🎯 Sei <b>" + q.rank176 + "º</b> nella tua fazione: al " +
+      "Torneo va solo il primo, <b>" +
+      esc(q.representative176.nome) + "</b>. Ti mancano <b>" +
+      fmt(q.gap176) + " pt</b> per raggiungerlo" +
+      (q.gap176 === 0 ? " (pari punti: decide il sorteggio " +
+        "sigillato)" : "") + ".";
+  return '<div class="card qual176' +
+    (q.qualified176 ? " qual176-ok" : "") +
+    '"><h3>🏆 Qualificazione Torneo dei Campioni</h3>' +
+    "<p>" + status + "</p>" + rows +
+    '<p class="small mut">Un solo campione per fazione: il primo ' +
+    'del registro punti al giorno 30. A pari punti decide un ' +
+    'sorteggio sigillato deterministico. Chi non si qualifica è ' +
+    'spettatore.</p></div>';
+}
+const _viewWarStats176 = viewWarStats114;
+viewWarStats114 = function(){
+  let html = stripRules176(_viewWarStats176());
+  if(!html.includes("Qualificazione Torneo"))
+    html = html.replace('<div class="h114-svc">',
+      qualificationCard176() + '<div class="h114-svc">');
+  return html;
+};
+const _viewRanking176 = viewRanking;
+viewRanking = function(){
+  let html = stripRules176(_viewRanking176());
+  const anchor = '<div class="card"><h3>Classifica fazioni</h3>';
+  if(html.includes(anchor) && !html.includes("Qualificazione Torneo"))
+    html = html.replace(anchor, qualificationCard176() + anchor);
+  return html;
+};
+const _viewWar176 = viewWar;
+viewWar = function(){ return stripRules176(_viewWar176()); };
+
+// ---------- Torneo offline/legacy: build a qualificazione ----------
+championOf135 = function(tipo){ return championOf176(tipo); };
+buildTournament135 = function(){
+  ensureLedger131();
+  const seeded = TYPE_LIST.map(t => ({ tipo:t,
+      punti:factionSum131(t), tie176:hash176((G.warSeed || 0) +
+        "|seed|" + t) }))
+    .sort((a, b) => (b.punti - a.punti) ||
+      (b.tie176 - a.tie176) || (a.tipo < b.tipo ? -1 : 1));
+  const champions = {};
+  seeded.forEach(function(sd, i){
+    const c = championOf176(sd.tipo);
+    c.seed = i + 1; c.factionPoints = sd.punti;
+    champions[sd.tipo] = c;
+  });
+  const bySeed = n => seeded[n - 1].tipo;
+  const matches = []; let mid = 0;
+  const mk = (round, a, b) => ({ id:"m" + (++mid), round:round,
+    a:a, b:b, winner:null, bonus:TOURNAMENT_BONUS_135[round],
+    credited:false });
+  matches.push(mk("prelim", bySeed(15), bySeed(18)));
+  matches.push(mk("prelim", bySeed(16), bySeed(17)));
+  const slot = n => n === 16 ? "W:m1" : n === 15 ? "W:m2" : bySeed(n);
+  [[1,16],[8,9],[5,12],[4,13],[6,11],[3,14],[7,10],[2,15]]
+    .forEach(pr => matches.push(mk("ottavi", slot(pr[0]), slot(pr[1]))));
+  for(let i = 0; i < 4; i++)
+    matches.push(mk("quarti", "W:m" + (3 + i * 2), "W:m" + (4 + i * 2)));
+  matches.push(mk("semi", "W:m11", "W:m12"));
+  matches.push(mk("semi", "W:m13", "W:m14"));
+  matches.push(mk("finale", "W:m15", "W:m16"));
+  const q = myQualification176();
+  return { v176:true, started:true, completed:false,
+    champions:champions, matches:matches,
+    qualified176:q.qualified176, myRank176:q.rank176,
+    representative176:champions[G.factionType],
+    playerAlive:q.qualified176, spectator176:!q.qualified176,
+    playerBonus:0, playerWins:0, champion:null,
+    placement:q.qualified176 ? null
+      : "Non qualificato (" + q.rank176 + "º nella fazione)",
+    log:[] };
+};
+function ensureTournament176(){
+  ensureV135State();
+  let t = G.v135.tournament;
+  if(!t || t.v176 || t.waiting176) return t;
+  const credited = (t.matches || []).some(m => m.credited || m.winner) ||
+    (t.playerBonus || 0) > 0 || (t.playerWins || 0) > 0;
+  if(credited){
+    // Grandfathering: torneo già iniziato prima della v1.76.
+    t.v176 = true; t.legacy176 = true;
+    const champ = t.champions && t.champions[G.factionType];
+    t.qualified176 = !!(champ && champ.isPlayer);
+    t.spectator176 = !t.playerAlive;
+    if(!t.placement && !t.qualified176)
+      t.placement = "Torneo iniziato prima della v1.76";
+  } else {
+    const log = t.log || [];
+    t = buildTournament135();
+    t.log = log.concat(t.log);
+    G.v135.tournament = t;
+  }
+  saveGame(true);
+  return t;
+}
+// Simulazioni deterministiche (stesso esito a ogni ricarica).
+const _simulateNpcMatch176 = simulateNpcMatch135;
+simulateNpcMatch135 = function(m, t){
+  const a = resolveSlot135(m.a, t), b = resolveSlot135(m.b, t);
+  const ca = t.champions[a], cb = t.champions[b];
+  const rng = mulberry32(hash176((G.warSeed || 0) + "|" + m.id +
+    "|" + (ca && ca.id131) + "|" + (cb && cb.id131)));
+  const orig = Math.random;
+  Math.random = rng;
+  try { return _simulateNpcMatch176(m, t); }
+  finally { Math.random = orig; }
+};
+// Da spettatore/eliminato niente auto-completamento: passo-passo.
+const _advanceTournament176 = advanceTournament135;
+advanceTournament135 = function(){
+  const t = ensureTournament176();
+  if(!t || t.completed || t.waiting176) return null;
+  if(t.playerAlive && t.qualified176 !== false)
+    return _advanceTournament176();
+  const final = t.matches[t.matches.length - 1];
+  if(final && final.winner && !t.completed){
+    t.completed = true; t.champion = final.winner;
+    if(!t.placement)
+      t.placement = "Non qualificato";
+    saveGame(true);
+  }
+  return null;
+};
+function nextReadyMatch176(t){
+  t = t || ensureTournament176();
+  if(!t || t.completed || t.waiting176) return null;
+  const ready = t.matches.filter(m => matchReady135(m, t));
+  if(t.spectator176){
+    const npc = ready.find(m => {
+      const a = resolveSlot135(m.a, t), b = resolveSlot135(m.b, t);
+      return t.champions[a].kind !== "player" &&
+        t.champions[b].kind !== "player";
+    });
+    if(npc) return npc;
+  }
+  return ready[0] || null;
+}
+async function simulateNextTournament176(){
+  const t = ensureTournament176();
+  if(!t || t.completed) return false;
+  if(t.server176) return tournamentApi176("simulate");
+  const m = nextReadyMatch176(t);
+  if(!m){ render(); return false; }
+  if(t.playerAlive && isPlayerMatch135(m, t)){
+    toast("⚔️ Tocca a te: gioca la tua partita del torneo!");
+    return false;
+  }
+  simulateNpcMatch135(m, t);
+  advanceTournament135();
+  healTeam(); saveGame(true); render();
+  return true;
+}
+const _startTournamentMatch176 = startTournamentMatch135;
+startTournamentMatch135 = function(){
+  const t = ensureTournament176();
+  if(!t || !t.qualified176 || !t.playerAlive){
+    toast("👀 Sei spettatore: al Torneo gioca solo il primo " +
+      "della fazione.");
+    render(); return;
+  }
+  return _startTournamentMatch176();
+};
+const _resolveTournamentMatch176 = resolveTournamentMatch135;
+resolveTournamentMatch135 = function(won){
+  const t = ensureTournament176();
+  if(t && t.server176){
+    const m = t.matches.find(x => x.id ===
+      (B && B.tournamentMatch135));
+    if(!m || m.winner) return;
+    const a = resolveSlot135(m.a, t), b = resolveSlot135(m.b, t);
+    const foeType = a === G.factionType ? b : a;
+    m.winner = won ? G.factionType : foeType;
+    if(won){
+      t.playerWins++; t.playerBonus += m.bonus;
+      if(m.round === "finale")
+        t.placement = "Campione di Asteria 🏆";
+    } else {
+      t.playerAlive = false; t.spectator176 = true;
+      t.placement = { prelim:"Eliminato ai preliminari",
+        ottavi:"Eliminato agli ottavi", quarti:"Eliminato ai quarti",
+        semi:"Semifinalista", finale:"Finalista" }[m.round];
+    }
+    if(!G.v176) G.v176 = {};
+    G.v176.pendingReport176 = { matchId:m.id, winner:m.winner };
+    healTeam(); saveGame(true);
+    tournamentApi176("report", G.v176.pendingReport176);
+    return;
+  }
+  _resolveTournamentMatch176(won);
+  const t2 = tournament135();
+  if(t2 && !t2.playerAlive) t2.spectator176 = true;
+};
+const _finishTournament176 = finishTournament135;
+finishTournament135 = function(){
+  const t = ensureTournament176();
+  if(t && !t.completed && !t.legacy176){
+    toast(t.waiting176
+      ? "⏳ Il Torneo parte alla chiusura del giorno 30."
+      : "🏆 Il Torneo non è ancora concluso.");
+    render(); return;
+  }
+  return _finishTournament176();
+};
+
+// ---------- Torneo online autorevole sul server ----------
+function applyServerTournament176(state){
+  if(!state || !G) return false;
+  const st = state.tournament176;
+  if(!st) return false;
+  ensureV135State();
+  const local = G.v135.tournament;
+  if(local && local.legacy176 && !local.server176 &&
+     ((local.matches || []).some(m => m.credited) ||
+      (local.playerBonus || 0) > 0))
+    return false; // grandfathering locale, niente doppi bonus
+  if(st.legacy176){
+    G.v135.tournament = { v176:true, server176:true,
+      legacy176:true, started:true, completed:true,
+      champions:{}, matches:[], champion:null,
+      qualified176:false, playerAlive:false, spectator176:true,
+      playerBonus:(local && local.playerBonus) || 0,
+      playerWins:(local && local.playerWins) || 0,
+      placement:(local && local.placement) ||
+        "Torneo già disputato prima della v1.76",
+      log:st.log || [] };
+    saveGame(true);
+    return true;
+  }
+  const myId = cfg140().slotId;
+  const champions = {};
+  for(const tipo in (st.champions || {})){
+    const c = Object.assign({}, st.champions[tipo]);
+    c.isPlayer = c.id131 === myId;
+    if(c.isPlayer) c.nome = "Tu ⭐";
+    champions[tipo] = c;
+  }
+  const qualified = !!st.myQualified176;
+  const myMatches = (st.matches || []).filter(m => {
+    const a = resolveSlot135(m.a, st), b = resolveSlot135(m.b, st);
+    return a === G.factionType || b === G.factionType;
+  });
+  const lost = qualified && myMatches.some(m => m.winner &&
+    m.winner !== G.factionType);
+  const wins = qualified
+    ? myMatches.filter(m => m.winner === G.factionType).length : 0;
+  const bonus = qualified ? myMatches
+    .filter(m => m.winner === G.factionType)
+    .reduce((s, m) => s + (m.bonus || 0), 0) : 0;
+  let placement = null;
+  if(!qualified){
+    const q = state.qualification176 &&
+      state.qualification176.mine176;
+    placement = "Non qualificato" + (q
+      ? " (" + q.rank176 + "º nella fazione)" : "");
+  } else if(st.completed && st.champion === G.factionType)
+    placement = "Campione di Asteria 🏆";
+  else if(lost){
+    const m = myMatches.find(x => x.winner &&
+      x.winner !== G.factionType);
+    placement = { prelim:"Eliminato ai preliminari",
+      ottavi:"Eliminato agli ottavi", quarti:"Eliminato ai quarti",
+      semi:"Semifinalista", finale:"Finalista" }[m.round];
+  }
+  const prevTeams = {};
+  if(local && local.matches)
+    for(const m of local.matches)
+      if(m.team135) prevTeams[m.id] = m.team135;
+  G.v135.tournament = { v176:true, server176:true, started:true,
+    completed:!!st.completed, champions:champions,
+    matches:(st.matches || []).map(m => Object.assign({}, m,
+      prevTeams[m.id] ? { team135:prevTeams[m.id] } : {})),
+    qualified176:qualified,
+    myRank176:state.qualification176 &&
+      state.qualification176.mine176
+      ? state.qualification176.mine176.rank176 : null,
+    representative176:champions[G.factionType] || null,
+    playerAlive:qualified && !lost && !st.completed,
+    spectator176:!qualified || lost,
+    playerBonus:bonus, playerWins:wins,
+    champion:st.champion || null, placement:placement,
+    log:st.log || [] };
+  if(G.v176 && G.v176.pendingReport176){
+    const p = G.v176.pendingReport176;
+    const m = G.v135.tournament.matches
+      .find(x => x.id === p.matchId);
+    if(m && m.winner === p.winner)
+      G.v176.pendingReport176 = null;
+  }
+  saveGame(true);
+  return true;
+}
+async function tournamentApi176(action, payload){
+  if(typeof isOnline140 !== "function" || !isOnline140() ||
+     !hasSession140()) return false;
+  try {
+    const body = Object.assign({ action:action || "view" },
+      payload || {});
+    const out = await fetch140("/wars/" + cfg140().warId +
+      "/tournament", body);
+    if(out.state){
+      patchCfg140({ lastState:out.state,
+        presence140:out.state.players || [] });
+      onlineApplyState138(out.state);
+      applyServerTournament176(out.state);
+    }
+    if(screen === "torneo135") renderPreserving140();
+    return true;
+  } catch(e){
+    toast("🏆 Torneo: " + e.message);
+    if(screen === "torneo135") renderPreserving140();
+    return false;
+  }
+}
+const _applyServerState176 = applyServerState140;
+applyServerState140 = function(state){
+  const r = _applyServerState176(state);
+  try {
+    if(state && applyServerTournament176(state) &&
+       screen === "torneo135" && screen !== "battaglia")
+      renderPreserving140();
+  } catch(e){}
+  return r;
+};
+const _startTournament176 = startTournament135;
+startTournament135 = function(){
+  ensureV135State();
+  const existing = ensureTournament176();
+  if(typeof isOnline140 === "function" && isOnline140()){
+    if(existing && existing.legacy176 && !existing.server176 &&
+       ((existing.matches || []).some(m => m.credited) ||
+        (existing.playerBonus || 0) > 0)){
+      go("torneo135"); return existing;
+    }
+    const st = serverState176();
+    if(st && st.status === "finished" &&
+       applyServerTournament176(st)){
+      go("torneo135");
+      tournamentApi176("view");
+      return G.v135.tournament;
+    }
+    // In attesa della chiusura server del giorno 30: anteprima
+    // qualificazione, niente tabellone locale anticipato.
+    G.v135.tournament = { v176:true, waiting176:true,
+      started:false, completed:false, champions:{}, matches:[],
+      qualified176:myQualification176().qualified176,
+      playerAlive:false, spectator176:true,
+      playerBonus:0, playerWins:0, champion:null,
+      placement:null, log:[] };
+    G.exploredToday = true;
+    healTeam(); saveGame(true);
+    go("torneo135");
+    tournamentApi176("view").then(function(){
+      const t2 = tournament135();
+      if(t2 && t2.waiting176 && screen === "torneo135")
+        renderPreserving140();
+    });
+    return G.v135.tournament;
+  }
+  const r = _startTournament176();
+  const t = ensureTournament176();
+  if(t && !t.completed)
+    toast(t.qualified176
+      ? "🏆 Sei il primo della tua fazione: rappresenti la " +
+        villageOf(G.factionType).fazione + " nel Torneo!"
+      : "👀 Non sei primo nella fazione: Torneo da spettatore, " +
+        "gioca " + (t.representative176
+          ? t.representative176.nome : "il rappresentante") + ".");
+  return r;
+};
+
+// ---------- Vista Torneo: qualificato / spettatore / attesa ----------
+viewTournament135 = function(){
+  const t = ensureTournament176();
+  if(!t) return "<h1>🏆 Torneo dei Campioni</h1>" +
+    "<p>Torneo non iniziato.</p>";
+  const v = villageOf(G.factionType);
+  let html = '<div class="center">' +
+    allianceLogo133(G.alliance, 56) +
+    "<h1>🏆 Torneo dei Campioni</h1>" +
+    '<p class="mut">Giorno 30: 18 campioni, <b>uno per fazione: ' +
+    'il primo del registro punti</b>. Ogni vittoria vale punti ' +
+    'guerra veri nel registro.</p></div>' + warScoreHtml();
+  if(t.waiting176){
+    html += qualificationCard176() +
+      '<div class="card center"><h3>⏳ Qualificazione non ancora ' +
+      'fotografata</h3><p>Online il Torneo parte alla <b>chiusura ' +
+      'del giorno 30</b> sul server (tutti hanno finito o scadenza ' +
+      'passata): solo allora il primo di ogni fazione è ufficiale.' +
+      '</p><button class="btn-acc tournament-cta174" ' +
+      'style="width:100%;padding:14px" ' +
+      'onclick="tournamentApi176(\'view\')">🔄 Aggiorna</button>' +
+      '<button style="width:100%;padding:12px;margin-top:6px" ' +
+      'onclick="go(\'villaggio\')">🏘️ Torna al villaggio</button></div>';
+    return html;
+  }
+  if(t.legacy176 && t.completed && !t.champion){
+    html += '<div class="card center"><h3>🏆 Torneo già disputato</h3>' +
+      "<p>" + esc((t.log || [])[0] ||
+        "Torneo concluso prima della v1.76.") + "</p>" +
+      '<button class="btn-acc tournament-cta174" ' +
+      'style="width:100%;padding:14px" ' +
+      'onclick="finishTournament135()">🏆 Vedi l\'esito della ' +
+      "guerra</button></div>";
+    return html;
+  }
+  const rep = t.representative176 ||
+    (t.champions && t.champions[G.factionType]);
+  if(t.qualified176){
+    html += '<div class="card qual176 qual176-ok center">' +
+      "<h3>⭐ Sei il campione della " + esc(v.fazione) + "</h3>" +
+      "<p>Primo del registro punti della tua fazione: " +
+      "l'evento è tuo da conquistare.</p>" +
+      '<div class="kv"><span>⭐ Bonus torneo guadagnati da te</span>' +
+      "<b>+" + t.playerBonus + " pt (" + t.playerWins +
+      " vittorie)</b></div></div>";
+  } else {
+    html += '<div class="card qual176 center">' +
+      "<h3>👀 Spettatore — non qualificato</h3>" +
+      "<p>Al Torneo va solo il primo della fazione: rappresenta la " +
+      esc(v.fazione) + " <b>" + esc(rep ? rep.nome : "—") +
+      "</b> (" + fmt(rep ? rep.punti : 0) + " pt)" +
+      (t.myRank176 ? ", tu sei " + t.myRank176 + "º" : "") +
+      ". I bonus delle sue vittorie vanno a lui e alla fazione.</p>" +
+      '<div class="kv"><span>Il tuo piazzamento</span><b>' +
+      esc(t.placement || "Non qualificato") + "</b></div></div>";
+  }
+  const next = t.completed ? null : advanceTournament135();
+  const ready = t.completed ? null : nextReadyMatch176(t);
+  if(t.completed){
+    const champ = t.champions[t.champion];
+    html += '<div class="card center"><div>' +
+      factionLogo134(t.champion, 72) + "</div><h2>" +
+      esc(champ ? champ.nome : "") + " (" + t.champion +
+      ") è il Campione di Asteria!</h2><p>Il tuo piazzamento: <b>" +
+      esc(t.placement || "—") + "</b></p>" +
+      '<button class="btn-acc tournament-cta174" ' +
+      'style="width:100%;padding:14px" ' +
+      'onclick="finishTournament135()">🏆 Vedi l\'esito della ' +
+      "guerra</button></div>";
+  } else if(next && t.playerAlive){
+    const a = resolveSlot135(next.a, t), b = resolveSlot135(next.b, t);
+    const foeType = a === G.factionType ? b : a;
+    const champ = t.champions[foeType];
+    if(!next.team135) next.team135 = tournamentTeam135(champ, next.round);
+    const round = TOURNAMENT_ROUNDS_135
+      .find(r => r.id === next.round);
+    html += '<div class="card"><h3>⚔️ Prossima partita — ' +
+      round.label + "</h3>" +
+      '<div class="center">' + factionLogo134(G.factionType, 48) +
+      " <b>Tu</b> (" + G.factionType + ") vs " +
+      factionLogo134(foeType, 48) + " <b>" + esc(champ.nome) +
+      "</b> (" + foeType + ")</div>" +
+      "<h4>👀 Squadra del campione avversario</h4>" +
+      teamPreviewHtml135(next.team135) +
+      '<div class="kv"><span>🏆 Bonus vittoria</span><b>+' +
+        next.bonus + " pt guerra</b></div>" +
+      '<p class="small mut">Squadra curata prima di ogni turno. ' +
+      "Nessuna punizione se perdi: vieni solo eliminato.</p>" +
+      '<button class="btn-red tournament-cta174" ' +
+      'style="width:100%;padding:14px" ' +
+      'onclick="startTournamentMatch135()">⚔️ Gioca la partita' +
+      "</button></div>";
+  } else if(ready){
+    const a = resolveSlot135(ready.a, t), b = resolveSlot135(ready.b, t);
+    const round = TOURNAMENT_ROUNDS_135
+      .find(r => r.id === ready.round);
+    html += '<div class="card"><h3>👀 Prossima partita — ' +
+      round.label + "</h3>" +
+      '<div class="center">' + championCell135(a, t) + " vs " +
+      championCell135(b, t) + "</div>" +
+      '<div class="kv"><span>🏆 Bonus al vincitore</span><b>+' +
+      ready.bonus + " pt guerra</b></div>" +
+      '<button class="btn-acc tournament-cta174" ' +
+      'style="width:100%;padding:14px" ' +
+      'onclick="simulateNextTournament176()">▶️ Simula la partita' +
+      "</button>" +
+      (t.server176
+        ? '<p class="small mut">Se in campo c\'è un campione ' +
+          'reale, deve giocare lui: la simulazione si sblocca ' +
+          'solo dopo lunga assenza.</p>' : "") +
+      "</div>";
+  }
+  if(G.v176 && G.v176.pendingReport176)
+    html += '<div class="card"><p>📡 Esito della tua partita in ' +
+      'attesa di conferma dal server.</p>' +
+      '<button style="width:100%;padding:12px" ' +
+      'onclick="tournamentApi176(\'report\',G.v176.pendingReport176)">' +
+      "🔄 Ritrasmetti esito</button></div>";
+  for(const round of TOURNAMENT_ROUNDS_135){
+    const ms = t.matches.filter(m => m.round === round.id);
+    if(!ms.length) continue;
+    html += '<div class="card"><h3>' + round.label +
+      ' <span class="small mut">(+' + roundBonus135(round.id) +
+      " pt a vittoria)</span></h3>" + ms.map(function(m){
+        const a = resolveSlot135(m.a, t), b = resolveSlot135(m.b, t);
+        const win = m.winner
+          ? ' → <b>' + esc(t.champions[m.winner].nome) + "</b> ✓" : "";
+        return '<div class="kv"><span>' + championCell135(a, t) +
+          " vs " + championCell135(b, t) + "</span><span>" + win +
+          "</span></div>";
+      }).join("") + "</div>";
+  }
+  if(t.log && t.log.length)
+    html += '<div class="card"><h3>📋 Risultati</h3>' +
+      t.log.map(l => '<p class="small">' + esc(l) + "</p>").join("") +
+      "</div>";
+  return html;
+};
+const _newGame176 = newGame;
+newGame = function(factionType, starterMon){
+  _newGame176(factionType, starterMon);
+  if(G){ G.v176 = {}; saveGame(true); }
+};
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
