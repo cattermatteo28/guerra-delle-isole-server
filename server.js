@@ -1,4 +1,4 @@
-// Pokémon: Guerra delle Isole — server online (v1.54)
+// Pokémon: Guerra delle Isole — server online (v1.55)
 // Node >=18. Storage principale: MongoDB Atlas gratuito tramite
 // MONGODB_URI (driver 'mongodb' in package.json); file JSON locale
 // solo come fallback per prove senza account. MongoDB è solo il
@@ -26,7 +26,14 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.54";
+const VERSION = "1.55";
+// v1.55 aggiornamento in-app: il server dichiara ultima versione
+// APK, URL di download e note. Configurabili da Render senza
+// ripubblicare l'app; default sicuri (nessun URL = nessun download).
+const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
+const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
+const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
+  "Lobby con avvio del creatore, spawn dungeon casuali, notifiche chat e avanzamento automatico quando tutti finiscono la giornata.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
@@ -235,7 +242,16 @@ function ensureWar(war){
     if(a.creator && a.slotId && !war.creatorSlotId)
       war.creatorSlotId = a.slotId;
   }
-  if(!war.dayStartedAt) war.dayStartedAt = war.createdAt || Date.now();
+  // v1.55 lobby: guerre esistenti (status open/finished o senza
+  // status) restano avviate; solo le nuove nascono in attesa.
+  if(!["lobby", "open", "finished"].includes(war.status))
+    war.status = "open";
+  if(war.startedAt === undefined)
+    war.startedAt = war.status === "lobby" ? null
+      : (war.dayStartedAt || war.createdAt || Date.now());
+  if(war.status === "lobby"){ war.dayStartedAt = null; }
+  else if(!war.dayStartedAt)
+    war.dayStartedAt = war.startedAt || war.createdAt || Date.now();
   return war;
 }
 loadDb(); // default immediato; initStorage() ricarica se Mongo
@@ -268,11 +284,11 @@ function createWar(name, dayLengthHours, settingsInput){
   const war = {
     id: "war-" + rnd(6), invite: inviteCode(),
     name: String(name || "Guerra di Asteria").slice(0, 60),
-    createdAt: now, day: 1, status: "open",
+    createdAt: now, day: 1, status: "lobby", startedAt: null,
     settings, pendingSettings: null, creatorSlotId: null,
     dungeonSeed: crypto.randomInt(1, 2147483647),
     dayLengthHours: settings.dayDeadlineHours,
-    dayStartedAt: now, alliances, slots,
+    dayStartedAt: null, alliances, slots,
     ledger: [], accounts: {}, // tokenHash -> {nick,pinSalt,pinHash,slotId,creator}
     finishedBy: {}, presence: {}, chat: {},
     pvp: { challenges: [], battles: [], cooldowns: {} },
@@ -286,8 +302,23 @@ const allianceOf = (war, t) =>
   war.alliances.Aurora.includes(t) ? "Aurora" : "Crepuscolo";
 const slotOf = (war, slotId) =>
   war.slots.find(s => s.id === slotId) || null;
-const dayEndsAt = war =>
-  war.dayStartedAt + war.settings.dayDeadlineHours * 3600e3;
+const dayEndsAt = war => war.status === "lobby" || !war.dayStartedAt
+  ? null
+  : war.dayStartedAt + war.settings.dayDeadlineHours * 3600e3;
+function startWar(war){
+  ensureWar(war);
+  if(war.status === "open") return true; // idempotente
+  if(war.status !== "lobby") return false;
+  war.status = "open";
+  war.startedAt = Date.now();
+  war.day = 1;
+  war.dayStartedAt = war.startedAt;
+  war.finishedBy = {};
+  for(const pres of Object.values(war.presence))
+    if(pres) pres.dungeon = null;
+  saveDb();
+  return true;
+}
 function totals(war){
   const faction = {}, alliance = { Aurora: 0, Crepuscolo: 0 };
   for(const t of TYPES) faction[t] = 0;
@@ -356,8 +387,22 @@ function publicState(war, mySlotId){
       dungeonVisible: inView && !!(pres && pres.dungeon),
       presence };
   });
+  const lobbyPlayers = Object.values(war.accounts).map(a => {
+    const slot = a.slotId ? slotOf(war, a.slotId) : null;
+    const pres = war.presence[a.slotId ||
+      ("pending:" + String(a.nick || "").toLowerCase())];
+    return { nick: a.nick, creator: !!a.creator,
+      slotId: a.slotId || null,
+      faction: slot ? slot.faction : null,
+      alliance: slot ? allianceOf(war, slot.faction) : null,
+      ready: !!slot,
+      online: !!(pres && now - (pres.lastSeen || 0) < 25000) };
+  }).sort((a, b) => (b.creator - a.creator) ||
+    String(a.nick).localeCompare(String(b.nick)));
   return {
     warId: war.id, name: war.name, day: war.day, version: VERSION,
+    lobby: war.status === "lobby", startedAt: war.startedAt || null,
+    lobbyPlayers,
     status: war.status, dayLengthHours: war.dayLengthHours,
     settings: clone(war.settings),
     pendingSettings: clone(war.pendingSettings),
@@ -702,6 +747,12 @@ const server = http.createServer(async (req, res) => {
     if(url.pathname === "/health")
       return send(res, 200, { ok: true, wars: Object.keys(DB.wars).length,
         version: VERSION, storage: storageMode });
+    // GET /version — controllo aggiornamenti in-app (v1.55).
+    if(req.method === "GET" && url.pathname === "/version")
+      return send(res, 200, { ok: true, serverVersion: VERSION,
+        latestVersion: LATEST_APK_VERSION,
+        latestApkUrl: LATEST_APK_URL,
+        notes: LATEST_APK_NOTES });
 
     // POST /wars {name, settings:{dungeonMinutes,dayDeadlineHours},
     //   nickname, pin} -> guerra + account creatore senza slot.
@@ -737,7 +788,7 @@ const server = http.createServer(async (req, res) => {
         .find(w => w.invite === String(b.invite || "").toUpperCase());
       if(!war) return send(res, 404, { error: "invite-non-valido" });
       ensureWar(war);
-      if(war.status !== "open")
+      if(!["lobby", "open"].includes(war.status))
         return send(res, 409, { error: "guerra-chiusa" });
       const nick = String(b.nickname || "").trim().slice(0, 24);
       const pin = String(b.pin || "");
@@ -815,7 +866,7 @@ const server = http.createServer(async (req, res) => {
               state: publicState(war, mySlot.id) });
           return send(res, 409, { error: "fazione-gia-scelta" });
         }
-        if(war.status !== "open")
+        if(!["lobby", "open"].includes(war.status))
           return send(res, 409, { error: "guerra-chiusa" });
         const slot = assignSlot(war, account, b.faction);
         if(!slot) return send(res, 409, { error: "fazione-piena" });
@@ -829,7 +880,11 @@ const server = http.createServer(async (req, res) => {
       if(req.method === "POST" && parts[2] === "settings"){
         if(!me.creator) return send(res, 403, { error: "solo-creatore" });
         const b = await readBody(req);
-        war.pendingSettings = sanitizeSettings(
+        if(war.status === "lobby"){
+          war.settings = sanitizeSettings(b.settings || b, war.settings);
+          war.pendingSettings = null;
+          war.dayLengthHours = war.settings.dayDeadlineHours;
+        } else war.pendingSettings = sanitizeSettings(
           b.settings || b, war.settings);
         saveDb();
         return send(res, 200, { settings: clone(war.settings),
@@ -872,6 +927,18 @@ const server = http.createServer(async (req, res) => {
           state: publicState(war, me.slotId),
           chat: mySlot ? visibleChat(war, mySlot, since) : [],
           pvp: myPvp(war, me.slotId) });
+      }
+
+      // POST /wars/:id/start — solo creatore, dalla lobby (v1.55).
+      // Può avviare anche da solo; idempotente se già avviata.
+      if(req.method === "POST" && parts[2] === "start"){
+        if(!me.creator) return send(res, 403, { error: "solo-creatore" });
+        if(war.status === "finished")
+          return send(res, 409, { error: "guerra-chiusa" });
+        const started = startWar(war);
+        return send(res, 200, { ok: true, started,
+          status: war.status, day: war.day,
+          state: publicState(war, me.slotId) });
       }
 
       // POST /wars/:id/advance (solo creatore/admin o test locale)
@@ -1034,6 +1101,8 @@ const server = http.createServer(async (req, res) => {
 
       // ---------- PvP sincrono nel dungeon ----------
       if(parts[2] === "pvp" && req.method === "POST"){
+        if(war.status !== "open")
+          return send(res, 409, { error: "guerra-non-avviata" });
         expireChallenges(war);
         const b = await readBody(req);
         const now = Date.now();
@@ -1273,7 +1342,7 @@ if(require.main === module){
     .catch(e => { console.error("Avvio fallito:", e.message);
       process.exit(1); });
 }
-module.exports = { server, createWar, advanceDay, totals,
+module.exports = { server, createWar, startWar, advanceDay, totals,
   classifySource, SOURCE_CAPS, initStorage, persistNow, catchUpDays,
   ensureWar, sanitizeSettings, publicState, dungeonVisibleIds,
   DUNGEON_MAX_ALLY, DUNGEON_MAX_ENEMY,

@@ -1,4 +1,4 @@
-# Pokémon: Guerra delle Isole — server online (v1.54)
+# Pokémon: Guerra delle Isole — server online (v1.55)
 
 Server per guerre private tra amici: i giocatori veri occupano gli
 slot delle fazioni, gli NPC riempiono i posti liberi.
@@ -101,11 +101,11 @@ Con Atlas anche da locale: `MONGODB_URI="mongodb+srv://..." npm start`
 (dopo `npm install` una volta).
 
 ## Come funziona il gioco online
-- **URL nascosto (v1.54):** l'app usa di default
+- **URL nascosto (v1.55):** l'app usa di default
   `https://guerra-delle-isole-online.onrender.com`; nessun campo
   URL è mostrato. Accesso con nickname + PIN: crea una partita
   oppure entra in una esistente tramite codice invito.
-- **Cap dungeon (v1.54):** in dungeon ogni giocatore vede e può
+- **Cap dungeon (v1.55):** in dungeon ogni giocatore vede e può
   incontrare al massimo **4 giocatori in totale**: sé stesso,
   **1 alleato** e **2 nemici** (i più vicini, selezione stabile
   lato server; coordinate degli altri non esposte, PvP solo tra
@@ -239,3 +239,27 @@ prima lettura (account vecchi, impostazioni di default).
   skill^1,25, capo 0,5, imprese per i forti, rimonta alleanza,
   catch-up naturale se un umano viaggia molto più veloce del
   miglior NPC). Top NPC ~99 pt/giorno a inizio guerra.
+
+## Novità v1.55
+- **Lobby**: la guerra creata resta in attesa; i giocatori entrano col
+  codice e scelgono fazione/starter. Giornata 1 e timer partono solo
+  quando il creatore preme **Avvia guerra** nell'app (può avviare
+  anche da solo). Guerre già avviate restano avviate.
+- **Avanzamento automatico**: quando tutti i giocatori umani finiscono
+  la giornata (uscita, ritirata, sconfitta, Fine giornata o timer
+  dungeon scaduto), il server avanza subito alla giornata successiva
+  senza aspettare la scadenza.
+- **Spawn dungeon casuali**: ogni giocatore entra in un punto diverso
+  della mappa condivisa, persistito per la giornata. Resta il cap di
+  visibilità: massimo 1 alleato + 2 nemici per giocatore.
+- **Notifiche chat in-app**: badge non letti e avviso a schermo per
+  nuovi messaggi fazione/alleanza/globale (disattivabili in
+  Impostazioni). Niente notifiche Android di sistema: la WebView non
+  ha un canale push affidabile senza servizi esterni.
+- **Aggiornamenti in-app**: Impostazioni → Controlla aggiornamenti
+  interroga `GET /version`. Per pubblicare una nuova versione imposta
+  su Render (Environment): `LATEST_APK_VERSION` (es. `1.56`),
+  `LATEST_APK_URL` (link diretto al file APK) e facoltativamente
+  `LATEST_APK_NOTES`. L'app mostra note e pulsante Scarica/installa;
+  Android chiede comunque conferma d'installazione. Senza
+  `LATEST_APK_URL` nessun download viene offerto.
