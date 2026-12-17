@@ -27304,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.72";
+const APP_VERSION_155 = "1.73";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -30848,6 +30848,388 @@ battleBallPrompt = function(){
 };
 
 
+
+// ============================================================
+// PATCH_V173 — Niente schede "Regole v1.xx" nell'UI; Mercato
+// Pokemon riprogettato come bacheca annunci incerta.
+// ONLINE: annunci reali dei giocatori (catture non utili alla
+// loro fazione), prezzo scelto con consiglio, acquisto con
+// trasferimento Pokemon+denaro via server, anti-duplicazione
+// (uid unico, tx idempotenti, riscossioni con ack), scadenza
+// 2 giorni con reso al venditore, niente leggendari/ristretti.
+// OFFLINE: annunci simulati di allenatori NPC: un po' di tutto
+// con logica di progressione (rarita'/livello/BST per giorno,
+// Paradosso solo dal giorno 21), ma stock 0-5 non garantito,
+// specie del tuo tipo non assicurate, prezzi dinamici.
+// Catturare resta la via certa e premiata: punti guerra,
+// Pokedex catturato, fiducia capo, IV migliori (v1.72).
+// Comprare non da' punti/fiducia/Pokedex catturato.
+// ============================================================
+const PATCH_V173 = true;
+
+// 1) Via le descrizioni Regole da Guerra/Statistiche (e ovunque).
+const _viewWarStats173 = viewWarStats114;
+viewWarStats114 = function(){
+  return _viewWarStats173()
+    .replace(/<details[^>]*><summary>[^<]*Regole v[\s\S]*?<\/details>/g,"")
+    .replace(/<div class="card"><h3>[^<]*Regole v[\s\S]*?<\/div>/g,"");
+};
+
+function ensure173(){
+  if(!G) return null;
+  if(!G.v173 || typeof G.v173!=="object")
+    G.v173={day:0,listings:[],claimedIds:[]};
+  const v=G.v173;
+  if(!Array.isArray(v.listings)) v.listings=[];
+  if(!Array.isArray(v.claimedIds)) v.claimedIds=[];
+  if(typeof v.day!=="number") v.day=0;
+  return v;
+}
+function suggestedPrice173(mon){
+  return Math.max(100,Math.round(marketValue(mon)*1.3/10)*10);
+}
+function listingCard173(off,btnHtml,metaHtml){
+  return monCard(off.mon, metaHtml+btnHtml+
+    (isOwnType(off.mon)
+      ?'<div class="small center">✅ Tipo '+G.factionType+
+       ": può entrare in squadra</div>"
+      :'<div class="small center mut">Andrà nel Box (tipo diverso dal tuo)</div>'));
+}
+
+// ---------- OFFLINE: annunci NPC incerti ----------
+function npcListing173(){
+  const sellerFaction=choice(TYPE_LIST);
+  const range=wildLevelRange(G.day);
+  const band=[Math.max(2,range[0]-2),range[1]+3];
+  const pool=ALL_SPECIES.filter(sp=>poolGate116(sp)&&sp.rarita<=3&&
+    sp.bst<=bstCapByDay()+60&&
+    !sp.tipi.includes(sellerFaction)); // non utile al venditore
+  if(!pool.length) return null;
+  const wR=[100,45,8+G.day*0.6,1+G.day*0.15];
+  let tot=0; const ws=pool.map(sp=>{
+    let w=wR[sp.rarita]||1;
+    if(sp.tipi.includes(G.factionType)) w*=1.6; // mai garantito
+    if(sp.forma) w*=0.35;
+    tot+=w; return w;});
+  let picked=null;
+  for(let t=0;t<220&&!picked;t++){
+    let r=Math.random()*tot, sp=pool[0];
+    for(let i=0;i<pool.length;i++){ r-=ws[i]; if(r<=0){ sp=pool[i]; break; } }
+    const level=coherentLevelFor(sp,band[0],band[1]);
+    if(level!==null) picked={sp:sp,level:level};
+  }
+  if(!picked) return null;
+  const mon=createMon(picked.sp.key,picked.level,{
+    alpha:G.day>=8&&Math.random()<0.02,
+    shiny:Math.random()<0.003});
+  mon.origin172="mercato"; mon.marketSpecies172=mon.sp;
+  const enemy=allianceOfType(sellerFaction)!==G.alliance;
+  const dyn=(1.15+Math.random()*0.9+(enemy?0.25:0)+
+    picked.sp.rarita*0.12);
+  const prezzo=Math.max(500,Math.round((marketValue(mon)*dyn+400+G.day*40)/10)*10);
+  return {id:"npc173-"+G.day+"-"+mon.uid,seller:choice(SIM_NAMES),
+    sellerFaction:sellerFaction,mon:mon,prezzo:prezzo,
+    expiresDay:G.day+(Math.random()<0.5?0:1)};
+}
+function refreshListings173(){
+  const v=ensure173(); if(!v) return;
+  v.listings=v.listings.filter(o=>o&&o.mon&&o.expiresDay>=G.day);
+  if(v.day===G.day) { syncMirror173(); return; }
+  v.day=G.day;
+  const r=Math.random();
+  const count=r<0.18?0:r<0.45?1:r<0.70?2:r<0.88?3:r<0.97?4:5;
+  const used=new Set(v.listings.map(o=>String(o.mon.sp)));
+  let guard=0;
+  while(v.listings.length<count&&guard++<30){
+    const off=npcListing173();
+    if(off&&!used.has(String(off.mon.sp))){
+      used.add(String(off.mon.sp)); v.listings.push(off);
+    }
+  }
+  syncMirror173();
+}
+function syncMirror173(){
+  const v=ensure173(); if(!v) return;
+  G.marketOffers=v.listings.map(o=>({mon:o.mon,prezzo:o.prezzo,
+    listing173:o.id}));
+}
+refreshMarketOffers=function(){ refreshListings173(); };
+buyMarketMon=function(i){
+  refreshListings173();
+  const v=ensure173(), off=v.listings[i]; if(!off) return;
+  const mon=off.mon;
+  const toTeam=isOwnType(mon)&&G.team.length<TEAM_MAX;
+  if(!toTeam&&G.box.length>=G.boxCap){ toast("📦 Box pieno!"); return; }
+  if(!spendMoney(off.prezzo)){ toast("💸 Denaro insufficiente!"); return; }
+  mon.origin172="mercato"; mon.marketSpecies172=mon.sp;
+  if(toTeam) G.team.push(mon); else G.box.push(mon);
+  v.listings.splice(i,1); syncMirror173();
+  saveGame(true); render();
+  toast("💱 "+monName(mon)+(toTeam?" entra in squadra!":" va nel Box!")+
+    " Acquisto da annuncio: niente punti, fiducia o Pokédex catturato.");
+};
+
+// ---------- ONLINE: annunci reali via server ----------
+let M173={loadedAt:0,listings:[],mine:[],pendingCredits:[],
+  pendingReturns:[],error:"",loading:false,tx:{}};
+async function marketApi173(body){
+  const cfg=cfg140();
+  return fetch140("/wars/"+cfg.warId+"/market",body);
+}
+async function loadMarket173(force){
+  if(!isOnline140()||!hasSession140()||M173.loading) return;
+  if(!force&&Date.now()-M173.loadedAt<15000) return;
+  M173.loading=true;
+  try{
+    const out=await marketApi173({action:"view"});
+    M173.listings=out.listings||[]; M173.mine=out.mine||[];
+    M173.pendingCredits=out.pendingCredits||[];
+    M173.pendingReturns=out.pendingReturns||[];
+    M173.error=""; M173.loadedAt=Date.now();
+  }catch(e){ M173.error=String(e&&e.message||e); }
+  M173.loading=false;
+  if(screen==="mercato") render();
+}
+function applyClaim173(out){
+  const v=ensure173(); let money=0,mons=0;
+  for(const c of (out.credits||[])){
+    if(v.claimedIds.includes(c.id)) continue;
+    v.claimedIds.push(c.id); addMoney(c.amount); money+=c.amount;
+  }
+  for(const r of (out.returns||[])){
+    if(v.claimedIds.includes(r.id)) continue;
+    if(findMon(r.mon.uid)){ v.claimedIds.push(r.id); continue; }
+    if(G.box.length>=G.boxCap) continue; // resta da riscuotere
+    v.claimedIds.push(r.id); G.box.push(r.mon); mons++;
+  }
+  if(v.claimedIds.length>300) v.claimedIds=v.claimedIds.slice(-300);
+  saveGame(true);
+  return {money:money,mons:mons,
+    ackIds:(out.credits||[]).concat(out.returns||[])
+      .filter(x=>v.claimedIds.includes(x.id)).map(x=>x.id)};
+}
+async function claimMarket173(){
+  try{
+    const out=await marketApi173({action:"claim"});
+    const applied=applyClaim173(out);
+    if(applied.ackIds.length)
+      await marketApi173({action:"ack",ids:applied.ackIds});
+    toast("💱 Riscosso: "+fmt(applied.money)+" ₽"+
+      (applied.mons?", "+applied.mons+" Pokémon resi nel Box":"")+".");
+    await loadMarket173(true); render();
+  }catch(e){ toast("⚠️ Mercato: "+(e&&e.message||e)); }
+}
+const _sellMonPrompt173=sellMonPrompt;
+sellMonPrompt=function(u){
+  if(!isOnline140()) return _sellMonPrompt173(u);
+  const mon=findMon(u); if(!mon) return;
+  const sp=SPECIES[mon.sp];
+  if(isRestricted113(sp)){
+    toast("👑 I leggendari/ristretti non si vendono: restano ai capi.");
+    return;
+  }
+  const sugg=suggestedPrice173(mon);
+  showModal("<h2>💱 Metti in vendita "+esc(monName(mon))+"</h2>"+
+    "<p>"+typeBadges(sp.tipi)+" Lv."+mon.level+"</p>"+
+    '<p class="small mut">Annuncio visibile a tutti i giocatori della '+
+    "guerra per 2 giorni. Se qualcuno compra, il denaro ti arriva da "+
+    "riscuotere qui al Mercato; se scade, il Pokémon ti torna nel Box.</p>"+
+    '<div class="kv"><span>Prezzo consigliato</span><b>'+fmt(sugg)+
+    " ₽</b></div>"+
+    '<label class="small">Il tuo prezzo (₽)</label>'+
+    '<input id="m173-price" type="number" min="100" step="10" value="'+
+    sugg+'" style="width:100%;padding:10px">'+
+    '<div class="grid" style="margin-top:10px">'+
+    '<button class="btn-green" onclick="listMon173(\''+u+'\')">📢 Pubblica annuncio</button>'+
+    '<button class="btn-ghost" onclick="closeModal()">Annulla</button></div>');
+};
+async function listMon173(u){
+  const mon=findMon(u); if(!mon) return;
+  const el=document.getElementById("m173-price");
+  const price=Math.round(Number(el&&el.value)||0);
+  if(!(price>=100)){ toast("Prezzo minimo 100 ₽."); return; }
+  const sp=SPECIES[mon.sp];
+  const payload=JSON.parse(JSON.stringify(mon));
+  payload.marketDex173=sp.baseDex||sp.dex;
+  try{
+    await marketApi173({action:"list",mon:payload,price:price,
+      suggested:suggestedPrice173(mon)});
+    G.box=G.box.filter(m=>m.uid!==u);
+    closeModal(); saveGame(true);
+    toast("📢 Annuncio pubblicato: "+monName(mon)+" a "+fmt(price)+" ₽.");
+    await loadMarket173(true); render();
+  }catch(e){ toast("⚠️ Annuncio non pubblicato: "+(e&&e.message||e)); }
+}
+async function buyOnline173(id){
+  const off=M173.listings.find(o=>o.id===id); if(!off) return;
+  if(G.money<off.price){ toast("💸 Denaro insufficiente!"); return; }
+  const toTeam=isOwnType(off.mon)&&G.team.length<TEAM_MAX;
+  if(!toTeam&&G.box.length>=G.boxCap){ toast("📦 Box pieno!"); return; }
+  if(!M173.tx[id]) M173.tx[id]="tx173-"+Date.now()+"-"+
+    Math.floor(Math.random()*1e9);
+  try{
+    const out=await marketApi173({action:"buy",listingId:id,
+      txId:M173.tx[id]});
+    const mon=out.mon;
+    if(!findMon(mon.uid)){
+      if(!spendMoney(out.price)){ toast("💸 Denaro insufficiente!"); return; }
+      mon.origin172="mercato"; mon.marketSpecies172=mon.sp;
+      delete mon.marketDex173;
+      if(isOwnType(mon)&&G.team.length<TEAM_MAX) G.team.push(mon);
+      else G.box.push(mon);
+      saveGame(true);
+    }
+    delete M173.tx[id];
+    toast("💱 Comprato "+monName(mon)+" da "+esc(out.sellerName||"")+
+      " per "+fmt(out.price)+" ₽. Niente punti/fiducia/Pokédex catturato.");
+    await loadMarket173(true); render();
+  }catch(e){ toast("⚠️ Acquisto non riuscito: "+(e&&e.message||e));
+    await loadMarket173(true); }
+}
+function buyNpc173(id){
+  refreshListings173();
+  const v=ensure173();
+  const i=v.listings.findIndex(o=>o.id===id); if(i<0) return;
+  const off=v.listings[i], mon=off.mon;
+  const toTeam=isOwnType(mon)&&G.team.length<TEAM_MAX;
+  if(!toTeam&&G.box.length>=G.boxCap){ toast("📦 Box pieno!"); return; }
+  if(!spendMoney(off.prezzo)){ toast("💸 Denaro insufficiente!"); return; }
+  mon.origin172="mercato"; mon.marketSpecies172=mon.sp;
+  if(toTeam) G.team.push(mon); else G.box.push(mon);
+  v.listings.splice(i,1); syncMirror173(); saveGame(true); render();
+  toast("💱 Comprato "+monName(mon)+" dall'allenatore "+off.seller+
+    " per "+fmt(off.prezzo)+" ₽. Niente punti/fiducia/Pokédex catturato.");
+}
+async function cancelOnline173(id){
+  try{
+    const out=await marketApi173({action:"cancel",listingId:id});
+    if(out.mon&&!findMon(out.mon.uid)){
+      if(G.box.length>=G.boxCap){ toast("📦 Box pieno: annuncio ritirato, "+ 
+        "il Pokémon resta da riscuotere."); }
+      else { delete out.mon.marketDex173; G.box.push(out.mon); }
+      saveGame(true);
+    }
+    toast("↩️ Annuncio ritirato.");
+    await loadMarket173(true); render();
+  }catch(e){ toast("⚠️ "+(e&&e.message||e)); }
+}
+
+// ---------- Vista Mercato ----------
+function sellableBox173(btnLabel){
+  let html="";
+  for(const mon of G.box){
+    const sp=SPECIES[mon.sp]; if(!sp) continue;
+    const restricted=isRestricted113(sp);
+    html+='<div class="kv"><span>'+
+      '<img src="'+spriteUrl(sp.dex,mon.shiny)+'" style="width:34px;'+
+      'height:34px;vertical-align:middle;image-rendering:pixelated" '+
+      'onerror="this.style.display=\'none\'"> '+
+      esc(monName(mon))+" Lv."+mon.level+' <span class="small mut">'+
+      sp.tipi.join("/")+"</span></span><span>"+
+      (restricted?'<span class="small mut">👑 non vendibile</span>'
+        :fmt(suggestedPrice173(mon))+' ₽ consigliati '+
+         '<button onclick="sellMonPrompt(\''+mon.uid+'\')">'+
+         btnLabel+"</button>")+"</span></div>";
+  }
+  return html;
+}
+viewMarket=function(){
+  ensure173();
+  const note='<div class="card v172-note"><p><b>Il mercato è incerto, '+ 
+    "catturare è certo.</b> Qui trovi solo annunci di chi ha catturato "+ 
+    "Pokémon non utili alla propria fazione (online: giocatori veri "+ 
+    "e allenatori NPC): oggi può esserci di tutto, "+ 
+    "domani niente, e la specie che cerchi non è mai garantita. "+ 
+    "Nei dungeon invece scegli tu dove cercare, e catturare dà punti "+ 
+    "guerra, Pokédex «catturato», fiducia del capo e IV migliori. "+ 
+    "Comprare è comodo ma non dà punti, fiducia né Pokédex.</p></div>";
+  if(isOnline140()){
+    loadMarket173(false);
+    refreshListings173(); // annunci NPC simulati, come offline
+    let offers="";
+    for(const off of M173.listings){
+      const mine=M173.mine.some(m=>m.id===off.id);
+      offers+=listingCard173(off,
+        mine?'<button style="width:100%" onclick="cancelOnline173(\''+
+          off.id+'\')">↩️ Ritira annuncio</button>'
+        :'<button class="btn-acc" style="width:100%" '+
+          (G.money<off.price?"disabled":"")+
+          ' onclick="buyOnline173(\''+off.id+'\')">Compra per '+
+          fmt(off.price)+" ₽</button>",
+        '<div class="small center mut">📢 '+
+          esc(off.sellerName)+" · fazione "+esc(off.sellerFaction)+
+          " ("+esc(off.sellerAlliance||"")+") · scade giorno "+
+          off.expiresDay+"</div>");
+    }
+    for(const off of ensure173().listings){
+      offers+=listingCard173(off,
+        '<button class="btn-acc" style="width:100%" '+
+        (G.money<off.prezzo?"disabled":"")+
+        ' onclick="buyNpc173(\''+off.id+'\')">Compra per '+
+        fmt(off.prezzo)+" ₽</button>",
+        '<div class="small center mut">🤖 '+esc(off.seller)+
+        " · fazione "+esc(off.sellerFaction)+
+        " · allenatore NPC · scade "+
+        (off.expiresDay<=G.day?"stasera":"domani")+"</div>");
+    }
+    const pend=M173.pendingCredits.reduce((a,c)=>a+c.amount,0);
+    const pendHtml=(pend||M173.pendingReturns.length)
+      ?'<div class="card center"><b>💰 Da riscuotere:</b> '+
+        fmt(pend)+" ₽"+(M173.pendingReturns.length
+          ?", "+M173.pendingReturns.length+" Pokémon resi":"")+
+        ' <button class="btn-green" onclick="claimMarket173()">'+
+        "Riscuoti</button></div>":"";
+    return "<h1>💱 Mercato Pokémon</h1>"+note+pendHtml+
+      (M173.error?'<div class="card center mut">⚠️ Connessione al '+ 
+        "mercato non riuscita ("+esc(M173.error)+'). '+
+        '<button onclick="loadMarket173(true)">Riprova</button></div>':"")+
+      '<div class="grid g2">'+
+      (offers||'<div class="card center mut">Nessun annuncio al '+ 
+        "momento: né giocatori né allenatori vendono catture. Esplora e "+ 
+        "cattura tu, o vendi le tue dal Box qui sotto.</div>")+
+      "</div>"+
+      '<div class="card"><h3>Metti in vendita dal Box</h3>'+
+      '<p class="small mut">Prezzo scelto da te (consiglio mostrato), '+ 
+      "annuncio per 2 giorni, niente leggendari. Se vendi, riscuoti "+ 
+      "qui; se scade, il Pokémon torna nel Box.</p>"+
+      (sellableBox173("📢 Annuncia")||
+       '<p class="mut">Box vuoto: cattura Pokémon non del tuo tipo '+ 
+       "in esplorazione e mettili in vendita.</p>")+
+      "</div>"+mainMenu();
+  }
+  refreshListings173();
+  const v=ensure173();
+  let offers="";
+  v.listings.forEach(function(off,i){
+    offers+=listingCard173(off,
+      '<button class="btn-acc" style="width:100%" '+
+      (G.money<off.prezzo?"disabled":"")+
+      ' onclick="buyMarketMon('+i+')">Compra per '+
+      fmt(off.prezzo)+" ₽</button>",
+      '<div class="small center mut">📢 '+
+        esc(off.seller)+" · fazione "+esc(off.sellerFaction)+
+        " · scade "+(off.expiresDay<=G.day?"stasera":"domani")+
+        "</div>");
+  });
+  return "<h1>💱 Mercato Pokémon</h1>"+note+
+    '<div class="grid g2">'+
+    (offers||'<div class="card center mut">Oggi nessun annuncio: '+ 
+      "nessun allenatore vende catture. Torna domani o vai a "+ 
+      "catturare nei dungeon.</div>")+
+    "</div>"+
+    '<div class="card"><h3>Vendi i Pokémon del Box</h3>'+
+    '<p class="small mut">Vendita immediata agli allenatori, prezzo '+ 
+    "in base all\'alleanza del tipo. I leggendari non si vendono.</p>"+
+    (sellableBox173("Vendi")||
+     '<p class="mut">Box vuoto: cattura Pokémon in esplorazione.</p>')+
+    "</div>"+mainMenu();
+};
+const _loadGame173=loadGame;
+loadGame=function(){
+  const ok=_loadGame173.apply(this,arguments);
+  if(ok&&G){ ensure173(); if(!isOnline140()) refreshListings173(); }
+  return ok;
+};
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
 if(hasSave()) loadGame();
