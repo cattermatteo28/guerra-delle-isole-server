@@ -1,0 +1,1280 @@
+// Pokémon: Guerra delle Isole — server online (v1.54)
+// Node >=18. Storage principale: MongoDB Atlas gratuito tramite
+// MONGODB_URI (driver 'mongodb' in package.json); file JSON locale
+// solo come fallback per prove senza account. MongoDB è solo il
+// database: il server Node gira su Render/VPS/PC. L'app usa di
+// default https://guerra-delle-isole-online.onrender.com (nome
+// servizio in render.yaml), senza campo URL visibile all'utente.
+// Il server è autoritativo su: guerra/stagione, alleanze, slot
+// 18x5 (capo NPC + 4 slot giocatore-o-NPC), registro punti
+// idempotente, orologio giornaliero, simulazione NPC (solo slot
+// npc), classifiche, squadre fantasma dei giocatori veri.
+// v1.40: account in attesa di fazione (creatore e join senza
+// fazione), impostazioni guerra (timer dungeon + scadenza
+// giornata, modifiche dal creatore applicate al giorno dopo),
+// fine giornata dichiarata da tutti i giocatori, presenza +
+// sync, chat fazione/alleanza/globale, PvP sincrono nel dungeon
+// (sfida ravvicinata, azioni a turni, snapshot dell'host).
+"use strict";
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const PORT = parseInt(process.env.PORT || "8787", 10);
+const DATA_FILE = process.env.DATA_FILE ||
+  path.join(__dirname, "data", "wars.json");
+const ADMIN_KEY = process.env.ADMIN_KEY || "";
+const WAR_DAYS = 30;
+const VERSION = "1.54";
+// v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
+// (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
+const DUNGEON_MAX_ALLY = 1;
+const DUNGEON_MAX_ENEMY = 2;
+
+const TYPES = ["Normale","Fuoco","Acqua","Erba","Elettro","Ghiaccio",
+  "Lotta","Veleno","Terra","Volante","Psico","Coleottero","Roccia",
+  "Spettro","Drago","Buio","Acciaio","Folletto"];
+const LEADERS = {Normale:"Chiara",Fuoco:"Blaine",Acqua:"Misty",
+  Erba:"Erika",Elettro:"Lt. Surge",Ghiaccio:"Lorelei",Lotta:"Bruno",
+  Veleno:"Koga",Terra:"Giovanni",Volante:"Valerio",Psico:"Sabrina",
+  Coleottero:"Raffaello",Roccia:"Brock",Spettro:"Agatha",
+  Drago:"Lance",Buio:"Cyrus",Acciaio:"Jasmine",Folletto:"Valérie"};
+const NPC_NAMES = ["Marco","Giulia","Luca","Sofia","Alessandro",
+  "Valentina","Davide","Francesca","Simone","Elena","Andrea",
+  "Martina","Federico","Alessia","Stefano","Giorgia","Lorenzo",
+  "Sara","Gabriele","Federica","Riccardo","Silvia","Emanuele",
+  "Roberta","Daniele","Cristina","Fabio","Monica","Paolo","Laura",
+  "Anna","Michele","Paola","Roberto","Elisa","Antonio","Maria",
+  "Giuseppe","Claudia","Vincenzo","Simona","Alberto","Daniela",
+  "Massimo","Barbara","Claudio","Patrizia","Maurizio","Tiziana",
+  "Sergio","Rita","Giancarlo","Lucia","Enrico","Marta","Filippo",
+  "Ilaria","Nicola","Veronica","Tommaso","Beatrice","Samuele",
+  "Arianna","Edoardo","Camilla","Pietro","Greta","Leonardo",
+  "Alice","Mattia","Diego","Noemi","Cristian","Vanessa","Ivan",
+  "Serena","Mirko","Debora","Alex","Jessica","Kevin","Melissa"];
+
+// Tetti anti-cheat per fonte/giorno (punti positivi). Il client
+// gioca in locale; il server accetta solo entro questi limiti.
+// Gli accrediti PvP decisi dal server bypassano i tetti ma sono
+// registrati con source "pvp", quindi contano nel consumo del giorno.
+const SOURCE_CAPS = {
+  capture: 35, wild: 60, trainer: 90, roamer: 120, mission: 120,
+  dungeon: 80, event: 90, camp: 120, warTool: 140, boss: 320,
+  tournament: 260, pvp: 160, other: 80
+};
+const DAILY_POS_CAP = 650;   // tetto totale positivo/giorno
+const DAILY_NEG_CAP = -220;  // malus massimo/giorno
+
+// ---------- store: JSON locale oppure MongoDB Atlas ----------
+// DB in memoria è la copia di lavoro (una sola istanza server);
+// ogni modifica viene persistita con debounce: scrittura atomica
+// su file, oppure upsert di un unico documento su MongoDB.
+let DB = { wars: {} };
+let storageMode = "json";       // "json" | "mongodb"
+let mongoColl = null;           // collection MongoDB (se attiva)
+const MONGODB_URI = process.env.MONGODB_URI || "";
+const MONGODB_DB = process.env.MONGODB_DB || "guerra_isole";
+function loadDb(){
+  try { DB = JSON.parse(fs.readFileSync(DATA_FILE, "utf8")); }
+  catch(e){ DB = { wars: {} }; }
+  if(!DB.wars) DB.wars = {};
+  for(const war of Object.values(DB.wars)) ensureWar(war);
+}
+async function loadFromMongo(coll){
+  const doc = await coll.findOne({ _id: "main" });
+  DB = doc && doc.wars ? { wars: doc.wars } : { wars: {} };
+  for(const war of Object.values(DB.wars)) ensureWar(war);
+  return Object.keys(DB.wars).length;
+}
+async function persistNow(){
+  if(storageMode === "mongodb" && mongoColl){
+    await mongoColl.replaceOne({ _id: "main" },
+      { _id: "main", wars: DB.wars, updatedAt: new Date() },
+      { upsert: true });
+    return;
+  }
+  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  const tmp = DATA_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(DB));
+  fs.renameSync(tmp, DATA_FILE); // atomica
+}
+let saveTimer = null;
+function saveDb(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    persistNow().catch(e =>
+      console.error("persistenza fallita:", e.message));
+  }, 30);
+}
+// Inizializza lo storage. Con MONGODB_URI usa Atlas (il driver
+// viene richiesto solo in quel caso: senza URI resta zero-dep).
+async function initStorage(collOverride){
+  if(collOverride){ // usato dai test con collection finta
+    mongoColl = collOverride; storageMode = "mongodb";
+    await loadFromMongo(mongoColl);
+    return storageMode;
+  }
+  if(MONGODB_URI){
+    let MongoClient;
+    try { ({ MongoClient } = require("mongodb")); }
+    catch(e){
+      throw new Error("MONGODB_URI impostata ma driver 'mongodb' " +
+        "non installato: esegui 'npm install' nella cartella server.");
+    }
+    const client = new MongoClient(MONGODB_URI);
+    await client.connect();
+    mongoColl = client.db(MONGODB_DB).collection("state");
+    storageMode = "mongodb";
+    const n = await loadFromMongo(mongoColl);
+    console.log("Storage MongoDB Atlas: " + n + " guerre caricate.");
+    return storageMode;
+  }
+  storageMode = "json";
+  loadDb();
+  return storageMode;
+}
+
+// ---------- util ----------
+const rnd = n => crypto.randomBytes(n).toString("hex");
+const inviteCode = () =>
+  crypto.randomBytes(4).toString("base64url").toUpperCase()
+    .replace(/[^A-Z0-9]/g, "X").slice(0, 6);
+const hashPin = (pin, salt) =>
+  crypto.scryptSync(String(pin), salt, 32).toString("hex");
+const tokenHash = token =>
+  crypto.createHash("sha256").update(token).digest("hex");
+function shuffle(a){
+  a = a.slice();
+  for(let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+function classifySource(reason){
+  const r = String(reason || "").toLowerCase();
+  if(/pvp|sfida online/.test(r)) return "pvp";
+  if(/cattura/.test(r)) return "capture";
+  if(/torneo/.test(r)) return "tournament";
+  if(/capo|boss|comandante|luogotenente|finale/.test(r)) return "boss";
+  if(/rivale/.test(r)) return "roamer";
+  if(/missione/.test(r)) return "mission";
+  if(/accampamento|campo/.test(r)) return "camp";
+  if(/consegnato|strumento|medaglia|emblema|cristallo|reliquia|frammento/.test(r)) return "warTool";
+  if(/uscita|dungeon|piani/.test(r)) return "dungeon";
+  if(/evento/.test(r)) return "event";
+  if(/allenatore/.test(r)) return "trainer";
+  if(/selvatico/.test(r)) return "wild";
+  return "other";
+}
+
+// ---------- impostazioni e migrazione guerre vecchie ----------
+// settings: dungeonMinutes 5|10|15 (default 10),
+// dayDeadlineHours 2|6|12|24 da UI (default 24); il server accetta
+// qualunque numero clampato 0.01..168 (serve ai test e a guerre
+// lampo tra amici). sanitize fonde l'input sopra `base`.
+function sanitizeSettings(input, base){
+  const src = input && typeof input === "object" ? input : {};
+  const dm = Number(src.dungeonMinutes);
+  const dh = src.dayDeadlineHours == null ? NaN
+    : Number(src.dayDeadlineHours);
+  return {
+    dungeonMinutes: [5, 10, 15].includes(dm) ? dm
+      : (base && [5, 10, 15].includes(base.dungeonMinutes)
+         ? base.dungeonMinutes : 10),
+    dayDeadlineHours: Number.isFinite(dh) ? clamp(dh, 0.01, 168)
+      : (base && Number.isFinite(base.dayDeadlineHours)
+         ? clamp(base.dayDeadlineHours, 0.01, 168) : 24)
+  };
+}
+// Porta una guerra (nuova, caricata da JSON/Mongo o creata da una
+// versione vecchia) alla forma v1.40. Idempotente, economica:
+// chiamata a ogni accesso alla guerra.
+function ensureWar(war){
+  if(!war || typeof war !== "object") return war;
+  if(!war.settings)
+    war.settings = sanitizeSettings(
+      { dayDeadlineHours: war.dayLengthHours });
+  else war.settings = sanitizeSettings(war.settings);
+  war.dayLengthHours = war.settings.dayDeadlineHours; // legacy
+  war.pendingSettings = war.pendingSettings
+    ? sanitizeSettings(war.pendingSettings, war.settings) : null;
+  if(war.creatorSlotId === undefined) war.creatorSlotId = null;
+  if(!Number.isInteger(war.dungeonSeed))
+    war.dungeonSeed = crypto.randomInt(1, 2147483647);
+  if(!war.finishedBy || typeof war.finishedBy !== "object")
+    war.finishedBy = {};
+  if(!war.presence || typeof war.presence !== "object")
+    war.presence = {};
+  if(!war.chat || typeof war.chat !== "object") war.chat = {};
+  if(!war.pvp || typeof war.pvp !== "object") war.pvp = {};
+  if(!Array.isArray(war.pvp.challenges)) war.pvp.challenges = [];
+  if(!Array.isArray(war.pvp.battles)) war.pvp.battles = [];
+  if(!war.pvp.cooldowns || typeof war.pvp.cooldowns !== "object")
+    war.pvp.cooldowns = {};
+  if(!Array.isArray(war.ledger)) war.ledger = [];
+  if(!Array.isArray(war.processedDays)) war.processedDays = [];
+  if(!war.accounts || typeof war.accounts !== "object")
+    war.accounts = {};
+  // Migrazione v1.39: war.players -> war.accounts.
+  if(war.players && typeof war.players === "object"){
+    for(const [hash, p] of Object.entries(war.players)){
+      if(!war.accounts[hash] && p)
+        war.accounts[hash] = { nick: p.nick, pinSalt: p.pinSalt,
+          pinHash: p.pinHash, slotId: p.slotId || null,
+          creator: !!p.creator };
+    }
+    delete war.players;
+  }
+  for(const a of Object.values(war.accounts)){
+    if(a.slotId === undefined) a.slotId = null;
+    a.creator = !!a.creator;
+    if(a.creator && a.slotId && !war.creatorSlotId)
+      war.creatorSlotId = a.slotId;
+  }
+  if(!war.dayStartedAt) war.dayStartedAt = war.createdAt || Date.now();
+  return war;
+}
+loadDb(); // default immediato; initStorage() ricarica se Mongo
+
+// ---------- guerra ----------
+function createWar(name, dayLengthHours, settingsInput){
+  // Compat: createWar(name, ore) v1.39 oppure settings esplicite.
+  if(dayLengthHours && typeof dayLengthHours === "object" &&
+     !settingsInput) settingsInput = dayLengthHours;
+  const settings = sanitizeSettings(settingsInput ||
+    (dayLengthHours != null
+      ? { dayDeadlineHours: dayLengthHours } : {}));
+  const types = shuffle(TYPES);
+  const alliances = { Aurora: types.slice(0, 9),
+                      Crepuscolo: types.slice(9) };
+  const names = shuffle(NPC_NAMES);
+  let ni = 0;
+  const slots = [];
+  for(const t of TYPES){
+    slots.push({ id: "slot-" + t + "-0", faction: t, kind: "npc",
+      leader: true, name: LEADERS[t], points: 8 + Math.floor(Math.random() * 11),
+      skill: 1 + Math.random() * 0.25, form: 0, team: null });
+    for(let i = 1; i <= 4; i++)
+      slots.push({ id: "slot-" + t + "-" + i, faction: t, kind: "npc",
+        leader: false, name: names[ni++ % names.length],
+        points: Math.floor(Math.random() * 13),
+        skill: 0.7 + Math.random() * 0.65, form: 0, team: null });
+  }
+  const now = Date.now();
+  const war = {
+    id: "war-" + rnd(6), invite: inviteCode(),
+    name: String(name || "Guerra di Asteria").slice(0, 60),
+    createdAt: now, day: 1, status: "open",
+    settings, pendingSettings: null, creatorSlotId: null,
+    dungeonSeed: crypto.randomInt(1, 2147483647),
+    dayLengthHours: settings.dayDeadlineHours,
+    dayStartedAt: now, alliances, slots,
+    ledger: [], accounts: {}, // tokenHash -> {nick,pinSalt,pinHash,slotId,creator}
+    finishedBy: {}, presence: {}, chat: {},
+    pvp: { challenges: [], battles: [], cooldowns: {} },
+    processedDays: []
+  };
+  DB.wars[war.id] = war;
+  saveDb();
+  return war;
+}
+const allianceOf = (war, t) =>
+  war.alliances.Aurora.includes(t) ? "Aurora" : "Crepuscolo";
+const slotOf = (war, slotId) =>
+  war.slots.find(s => s.id === slotId) || null;
+const dayEndsAt = war =>
+  war.dayStartedAt + war.settings.dayDeadlineHours * 3600e3;
+function totals(war){
+  const faction = {}, alliance = { Aurora: 0, Crepuscolo: 0 };
+  for(const t of TYPES) faction[t] = 0;
+  for(const s of war.slots) faction[s.faction] += s.points;
+  for(const t of TYPES) alliance[allianceOf(war, t)] += faction[t];
+  return { faction, alliance };
+}
+// v1.54: chi può vedere/incontrare in dungeon il giocatore
+// viewerSlotId. Solo giocatori nello stesso dungeon (giorno,
+// tema, piano) con presenza fresca; ordinamento deterministico
+// per distanza Manhattan crescente poi slotId, così a posizioni
+// uguali la selezione è stabile tra una sync e l'altra e chi è
+// più vicino è quello davvero incontrabile. Cap: 1 alleato,
+// 2 nemici (totale 4 col giocatore stesso).
+function dungeonVisibleIds(war, viewerSlotId){
+  const out = new Set();
+  const me = slotOf(war, viewerSlotId);
+  const myPres = me && war.presence[me.id];
+  const myD = myPres && myPres.dungeon;
+  if(!me || !myD || !myD.inDungeon) return out;
+  const now = Date.now();
+  const myAlliance = allianceOf(war, me.faction);
+  const cand = [];
+  for(const s of war.slots){
+    if(s.kind !== "player" || s.id === me.id) continue;
+    const pres = war.presence[s.id];
+    const d = pres && pres.dungeon;
+    if(!d || !d.inDungeon) continue;
+    if(now - (pres.lastSeen || 0) >= 25000) continue;
+    if(d.day !== myD.day || d.theme !== myD.theme ||
+       d.floor !== myD.floor) continue;
+    cand.push({ id: s.id,
+      ally: allianceOf(war, s.faction) === myAlliance,
+      dist: Math.abs(d.x - myD.x) + Math.abs(d.y - myD.y) });
+  }
+  cand.sort((a, b) => a.dist - b.dist ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  let allies = 0, enemies = 0;
+  for(const c of cand){
+    if(c.ally && allies < DUNGEON_MAX_ALLY){ out.add(c.id); allies++; }
+    else if(!c.ally && enemies < DUNGEON_MAX_ENEMY){
+      out.add(c.id); enemies++; }
+  }
+  return out;
+}
+function publicState(war, mySlotId){
+  ensureWar(war);
+  expireChallenges(war);
+  const now = Date.now();
+  const t = totals(war);
+  const humans = war.slots.filter(s => s.kind === "player");
+  // Cap v1.54: le coordinate dungeon degli altri sono esposte
+  // solo se rientrano nel campo visivo del richiedente (max
+  // 1 alleato + 2 nemici). Presenza/classifica/chat restano
+  // complete: il cap riguarda incontri e visibilità in dungeon.
+  const visible = dungeonVisibleIds(war, mySlotId);
+  const players = humans.map(s => {
+    const pres = war.presence[s.id] || null;
+    let presence = pres ? clone(pres) : null;
+    const inView = s.id === mySlotId || visible.has(s.id);
+    if(presence && !inView) presence.dungeon = null;
+    return { slotId: s.id, name: s.name, faction: s.faction,
+      alliance: allianceOf(war, s.faction),
+      online: !!(pres && now - (pres.lastSeen || 0) < 25000),
+      finished: !!war.finishedBy[s.id],
+      dungeonVisible: inView && !!(pres && pres.dungeon),
+      presence };
+  });
+  return {
+    warId: war.id, name: war.name, day: war.day, version: VERSION,
+    status: war.status, dayLengthHours: war.dayLengthHours,
+    settings: clone(war.settings),
+    pendingSettings: clone(war.pendingSettings),
+    creatorSlotId: war.creatorSlotId,
+    dungeonSeed: war.dungeonSeed,
+    serverNow: now, dayStartedAt: war.dayStartedAt,
+    dayEndsAt: dayEndsAt(war),
+    alliances: war.alliances, factionPoints: t.faction,
+    alliancePoints: t.alliance,
+    players,
+    humanCount: humans.length,
+    finishedCount: players.filter(p => p.finished).length,
+    slots: war.slots.map(s => ({ id: s.id, faction: s.faction,
+      alliance: allianceOf(war, s.faction), kind: s.kind,
+      leader: s.leader, name: s.name, points: s.points,
+      hasTeam: !!(s.team && s.team.length), mine: s.id === mySlotId })),
+    leaderboard: war.slots.slice()
+      .sort((a, b) => b.points - a.points).slice(0, 30)
+      .map(s => ({ name: s.name, faction: s.faction,
+        alliance: allianceOf(war, s.faction), kind: s.kind,
+        leader: s.leader, points: s.points, mine: s.id === mySlotId }))
+  };
+}
+// Accredito diretto deciso dal server (PvP): bypassa i tetti ma
+// resta nel registro con la sua source, quindi conta nei consumi
+// giornalieri. Idempotente per chiave.
+function awardPoints(war, slot, delta, key, source){
+  if(war.ledger.some(e => e.key === key)) return false;
+  slot.points = Math.max(0, slot.points + delta);
+  war.ledger.push({ key, slotId: slot.id, faction: slot.faction,
+    alliance: allianceOf(war, slot.faction), source, delta,
+    day: war.day, ts: Date.now() });
+  return true;
+}
+// v1.45 Pressione di alleanza: chi e' avanti guadagna poco di piu'
+// ma gli errori costano di piu'; chi e' indietro rimonta.
+function momentum145(war, alliance){
+  const t = totals(war);
+  const mine = t.alliance[alliance] || 0;
+  const theirs = t.alliance[alliance === "Aurora" ? "Crepuscolo" : "Aurora"] || 0;
+  const margin = mine - theirs, a = Math.abs(margin);
+  const tier = a >= 300 ? 2 : a >= 100 ? 1 : 0;
+  if(!tier || !margin) return {tier:0, label:"Equilibrio", malusMult:1, npcPct:0, margin};
+  if(margin > 0) return {tier, label:tier===2?"Dominio":"Pressione",
+    malusMult:tier===2?1.25:1.15, npcPct:tier===2?0.01:0.005, margin};
+  return {tier, label:"Rimonta", malusMult:tier===2?0.8:0.9,
+    npcPct:tier===2?0.025:0.015, margin};
+}
+// Simulazione giornaliera: SOLO slot npc. I giocatori veri
+// guadagnano solo da transazioni reali.
+function simulateNpcDay(war){
+  const day = war.day;
+  const t = totals(war);
+  const gains = [];
+  // v1.41 NPC competitivi (stessa curva del client): top NPC
+  // ~95-100 pt/giorno a inizio guerra. Catch-up naturale se un
+  // giocatore umano viaggia molto piu' veloce del miglior NPC.
+  const topNpc = Math.max.apply(null, war.slots
+    .filter(x => x.kind !== "player").map(x => x.points || 0).concat([0]));
+  const topHuman = Math.max.apply(null, war.slots
+    .filter(x => x.kind === "player").map(x => x.points || 0).concat([0]));
+  const paceGap = topHuman / Math.max(1, day) - topNpc / Math.max(1, day);
+  const catchUp = clamp((paceGap - 8) * 0.3, 0, 14);
+  for(const s of war.slots){
+    if(s.kind === "player") continue;
+    const al = allianceOf(war, s.faction);
+    const diff = al === "Aurora"
+      ? t.alliance.Crepuscolo - t.alliance.Aurora
+      : t.alliance.Aurora - t.alliance.Crepuscolo;
+    s.form = clamp((s.form || 0) * 0.6 +
+      (Math.random() + Math.random() - 1) * 4.8, -6, 6);
+    const skill = s.skill || 1;
+    let gain = (48 + day * 2.5) * Math.pow(skill, 1.25) +
+      (Math.random() + Math.random() - 1) * 14 + s.form +
+      catchUp * Math.min(1.2, skill) +
+      clamp(diff / 900, -4, 7);
+    gain *= 1 + momentum145(war, al).npcPct; // v1.45 rimonta/dominio
+    if(s.leader) gain *= 0.5;
+    if(Math.random() < 0.02 + (skill > 1.2 ? 0.05 : 0))
+      gain += 25 + Math.random() * 35;
+    const g = Math.max(0, Math.round(gain));
+    s.points += g;
+    gains.push({ slotId: s.id, name: s.name, faction: s.faction, gain: g });
+    war.ledger.push({ key: "sim-d" + day + "-" + s.id,
+      slotId: s.id, faction: s.faction, alliance: al,
+      source: "npc-sim", delta: g, day, ts: Date.now() });
+  }
+  return gains;
+}
+function advanceDay(war, opts){
+  ensureWar(war);
+  if(war.status !== "open") return null;
+  if(war.processedDays.includes(war.day)) return null;
+  war.processedDays.push(war.day);
+  const gains = simulateNpcDay(war);
+  // Le impostazioni in attesa valgono dal giorno nuovo.
+  if(war.pendingSettings){
+    war.settings = sanitizeSettings(war.pendingSettings);
+    war.pendingSettings = null;
+    war.dayLengthHours = war.settings.dayDeadlineHours;
+  }
+  war.finishedBy = {};
+  for(const pres of Object.values(war.presence))
+    if(pres) pres.dungeon = null;
+  if(war.day >= WAR_DAYS){ war.status = "finished"; }
+  else {
+    war.day += 1;
+    war.dayStartedAt = (opts && opts.nextDayStartedAt) || Date.now();
+  }
+  saveDb();
+  return gains;
+}
+// Orologio: avanza i giorni scaduti (guerre da 30 giorni reali).
+// catchUpDays gira anche a ogni richiesta HTTP: su hosting gratuiti
+// che "dormono" (Render free) il server si sveglia alla prima
+// richiesta e recupera tutti i giorni scaduti mentre dormiva,
+// mantenendo la cadenza originale delle scadenze.
+function catchUpDays(){
+  let changed = false;
+  for(const war of Object.values(DB.wars)){
+    ensureWar(war);
+    let iter = 0;
+    while(war.status === "open" && iter < 40 &&
+          Date.now() >= dayEndsAt(war)){
+      const scheduled = dayEndsAt(war);
+      if(!advanceDay(war, { nextDayStartedAt: scheduled })) break;
+      changed = true; iter++;
+    }
+  }
+  if(changed) saveDb();
+  return changed;
+}
+setInterval(catchUpDays, 30000).unref();
+
+// ---------- account ----------
+function findAccount(war, nick){
+  for(const [hash, a] of Object.entries(war.accounts))
+    if(a.nick && a.nick.toLowerCase() === nick.toLowerCase())
+      return { hash, account: a };
+  return null;
+}
+function issueToken(war, account, oldHash){
+  if(oldHash) delete war.accounts[oldHash];
+  const token = rnd(24);
+  war.accounts[tokenHash(token)] = account;
+  return token;
+}
+function createAccount(war, nick, pin, creator){
+  const salt = rnd(8);
+  const account = { nick, pinSalt: salt, pinHash: hashPin(pin, salt),
+    slotId: null, creator: !!creator };
+  const token = issueToken(war, account);
+  return { account, token };
+}
+// Assegna uno slot libero (non capo) della fazione. null se piena.
+function assignSlot(war, account, faction){
+  const slot = war.slots.find(s => s.faction === faction &&
+    !s.leader && s.kind === "npc");
+  if(!slot) return null;
+  slot.kind = "player"; slot.name = account.nick; slot.team = null;
+  account.slotId = slot.id;
+  if(account.creator) war.creatorSlotId = slot.id;
+  war.ledger.push({ key: "join-" + slot.id, slotId: slot.id,
+    faction: slot.faction, alliance: allianceOf(war, slot.faction),
+    source: "join", delta: 0, day: war.day, ts: Date.now() });
+  return slot;
+}
+function authPlayer(war, req){
+  ensureWar(war);
+  const h = req.headers.authorization || "";
+  const token = h.replace(/^Bearer\s+/i, "");
+  if(!token) return null;
+  const hash = tokenHash(token);
+  const a = war.accounts[hash];
+  return a ? { ...a, tokenHash: hash } : null;
+}
+// L'account vero (mutabile) dietro la copia restituita da authPlayer.
+const realAccount = (war, me) => war.accounts[me.tokenHash];
+
+// ---------- chat ----------
+function chatKeysFor(war, slot){
+  return ["fazione:" + slot.faction,
+          "alleanza:" + allianceOf(war, slot.faction), "globale"];
+}
+function visibleChat(war, slot, since){
+  const out = [];
+  for(const key of chatKeysFor(war, slot))
+    for(const m of war.chat[key] || [])
+      if(m.ts > since) out.push(m);
+  return out.sort((a, b) => a.ts - b.ts);
+}
+
+// ---------- PvP ----------
+const pairKey = (a, b) => [a, b].sort().join("|");
+function expireChallenges(war){
+  const now = Date.now();
+  let changed = false;
+  for(const c of war.pvp.challenges){
+    if(c.status === "pending" && now > c.expiresAt){
+      c.status = "expired"; changed = true;
+      const k = pairKey(c.from, c.to);
+      war.pvp.cooldowns[k] =
+        Math.max(war.pvp.cooldowns[k] || 0, now + 2 * 60e3);
+    }
+  }
+  if(changed) saveDb();
+  return changed;
+}
+function slotInfo(war, slotId){
+  const s = slotOf(war, slotId);
+  return s ? { slotId: s.id, name: s.name, faction: s.faction,
+    alliance: allianceOf(war, s.faction) } : { slotId };
+}
+function challengeView(war, c){
+  const from = slotInfo(war, c.from), to = slotInfo(war, c.to);
+  return { ...clone(c),
+    fromName: from.name, fromFaction: from.faction,
+    fromAlliance: from.alliance,
+    toName: to.name, toFaction: to.faction, toAlliance: to.alliance,
+    players: [from, to] };
+}
+function battleView(war, b, viewerSlotId){
+  const host = slotInfo(war, b.host), guest = slotInfo(war, b.guest);
+  const submitted = id => !!(b.actions[id] &&
+    b.actions[id].turn === b.turn);
+  const both = submitted(b.host) && submitted(b.guest);
+  const reveal = id => {
+    const e = b.actions[id];
+    // Forma doppia: entry.type e entry.action.type funzionano entrambi.
+    return { ...clone(e.action), turn: e.turn, ts: e.ts,
+             action: clone(e.action) };
+  };
+  const actions = {};
+  if(both){ actions[b.host] = reveal(b.host);
+            actions[b.guest] = reveal(b.guest); }
+  else if(viewerSlotId && submitted(viewerSlotId))
+    actions[viewerSlotId] = reveal(viewerSlotId);
+  const flags = { host: submitted(b.host), guest: submitted(b.guest) };
+  flags[b.host] = flags.host; flags[b.guest] = flags.guest;
+  return { id: b.id, host: b.host, guest: b.guest, day: b.day,
+    turn: b.turn, status: b.status, winner: b.winner || null,
+    reason: b.reason || null, createdAt: b.createdAt,
+    lastActivityAt: b.lastActivityAt,
+    finishedAt: b.finishedAt || null,
+    hostName: host.name, hostFaction: host.faction,
+    hostAlliance: host.alliance,
+    guestName: guest.name, guestFaction: guest.faction,
+    guestAlliance: guest.alliance,
+    players: [{ ...host, role: "host" }, { ...guest, role: "guest" }],
+    teams: clone(b.teams),
+    actionsSubmitted: flags, submitted: flags,
+    actions, snapshot: clone(b.snapshot),
+    snapshotTurn: b.snapshotTurn || 0 };
+}
+function finishBattle(war, battle, winnerSlotId, reason){
+  if(battle.status === "finished") return false;
+  const loserId = winnerSlotId === battle.host
+    ? battle.guest : battle.host;
+  battle.status = "finished";
+  battle.winner = winnerSlotId;
+  battle.reason = String(reason || "fine").slice(0, 40);
+  battle.finishedAt = Date.now();
+  battle.lastActivityAt = Date.now();
+  const winner = slotOf(war, winnerSlotId);
+  const loser = slotOf(war, loserId);
+  if(winner) awardPoints(war, winner, 40,
+    "pvp-" + battle.id + "-win", "pvp");
+  if(loser) awardPoints(war, loser, -20,
+    "pvp-" + battle.id + "-lose", "pvp");
+  war.pvp.cooldowns[pairKey(battle.host, battle.guest)] =
+    Date.now() + 10 * 60e3;
+  saveDb();
+  return true;
+}
+// Sfida/battaglia "mia" per la sync: pending/attiva, più l'esito
+// recente (rifiuto/scadenza/fine) così l'altro client lo scopre.
+function myPvp(war, slotId){
+  if(!slotId) return { challenge: null, battle: null };
+  expireChallenges(war);
+  const now = Date.now();
+  const mine = c => c.from === slotId || c.to === slotId;
+  const challenges = war.pvp.challenges.filter(mine);
+  let challenge = challenges.filter(c => c.status === "pending")
+    .sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+  if(!challenge)
+    challenge = challenges.filter(c =>
+      (c.status === "refused" || c.status === "expired") &&
+      now - (c.respondedAt || c.expiresAt || c.createdAt) < 2 * 60e3)
+      .sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+  const battles = war.pvp.battles.filter(b =>
+    b.host === slotId || b.guest === slotId);
+  let battle = battles.filter(b => b.status === "active")
+    .sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+  if(!battle)
+    battle = battles.filter(b => b.status === "finished" &&
+      now - (b.finishedAt || 0) < 5 * 60e3)
+      .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))[0] ||
+      null;
+  return { challenge: challenge ? challengeView(war, challenge) : null,
+           battle: battle ? battleView(war, battle, slotId) : null };
+}
+
+// ---------- HTTP ----------
+const buckets = new Map();
+function rateLimited(ip){
+  const now = Date.now();
+  const b = buckets.get(ip) || [];
+  const recent = b.filter(t => now - t < 60000);
+  recent.push(now); buckets.set(ip, recent);
+  return recent.length > 120;
+}
+function send(res, code, obj){
+  const body = JSON.stringify(obj);
+  res.writeHead(code, { "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS" });
+  res.end(body);
+}
+function readBody(req){
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", c => { data += c;
+      if(data.length > 1024 * 1024) req.destroy(); });
+    req.on("end", () => {
+      try { resolve(data ? JSON.parse(data) : {}); }
+      catch(e){ reject(e); }
+    });
+    req.on("error", reject);
+  });
+}
+const validNickPin = (nick, pin) => nick.length >= 2 && pin.length >= 4;
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  const parts = url.pathname.split("/").filter(Boolean);
+  if(req.method === "OPTIONS") return send(res, 204, {});
+  if(rateLimited(req.socket.remoteAddress || "?"))
+    return send(res, 429, { error: "rate-limit" });
+  try {
+    catchUpDays();
+    if(url.pathname === "/health")
+      return send(res, 200, { ok: true, wars: Object.keys(DB.wars).length,
+        version: VERSION, storage: storageMode });
+
+    // POST /wars {name, settings:{dungeonMinutes,dayDeadlineHours},
+    //   nickname, pin} -> guerra + account creatore senza slot.
+    // Senza nickname/pin: comportamento v1.39 (nessun token).
+    if(req.method === "POST" && url.pathname === "/wars"){
+      const b = await readBody(req);
+      const nick = String(b.nickname || "").trim().slice(0, 24);
+      const pin = String(b.pin || "");
+      const hasAccount = !!(b.nickname || b.pin);
+      if(hasAccount && !validNickPin(nick, pin))
+        return send(res, 400, { error: "nickname-o-pin" });
+      const settings = b.settings || {
+        dungeonMinutes: b.dungeonMinutes,
+        dayDeadlineHours: b.dayDeadlineHours != null
+          ? b.dayDeadlineHours : b.dayLengthHours };
+      const war = createWar(b.name, b.dayLengthHours, settings);
+      if(!hasAccount)
+        return send(res, 201, { warId: war.id, invite: war.invite,
+          state: publicState(war, null) });
+      const { token } = createAccount(war, nick, pin, true);
+      saveDb();
+      return send(res, 201, { warId: war.id, invite: war.invite,
+        token, creator: true, slotId: null,
+        state: publicState(war, null) });
+    }
+    // POST /wars/join {invite, nickname, pin, faction?}
+    // Con faction: assegnazione immediata (v1.39). Senza: account
+    // in attesa, sceglierà con /choose-faction. Nickname+PIN già
+    // noti = recupero dello stesso account/slot con nuovo token.
+    if(req.method === "POST" && url.pathname === "/wars/join"){
+      const b = await readBody(req);
+      const war = Object.values(DB.wars)
+        .find(w => w.invite === String(b.invite || "").toUpperCase());
+      if(!war) return send(res, 404, { error: "invite-non-valido" });
+      ensureWar(war);
+      if(war.status !== "open")
+        return send(res, 409, { error: "guerra-chiusa" });
+      const nick = String(b.nickname || "").trim().slice(0, 24);
+      const pin = String(b.pin || "");
+      if(!validNickPin(nick, pin))
+        return send(res, 400, { error: "nickname-o-pin" });
+      const hasFaction = b.faction != null && b.faction !== "";
+      if(hasFaction && !TYPES.includes(b.faction))
+        return send(res, 400, { error: "fazione" });
+      const found = findAccount(war, nick);
+      if(found){
+        const { account } = found;
+        if(hashPin(pin, account.pinSalt) !== account.pinHash)
+          return send(res, 401, { error: "pin-errato" });
+        if(hasFaction && !account.slotId &&
+           !war.slots.some(s => s.faction === b.faction &&
+             !s.leader && s.kind === "npc"))
+          return send(res, 409, { error: "fazione-piena" });
+        const token = issueToken(war, account, found.hash);
+        if(hasFaction && !account.slotId)
+          assignSlot(war, account, b.faction);
+        saveDb();
+        return send(res, 200, { warId: war.id, token,
+          slotId: account.slotId || null, recovered: true,
+          creator: !!account.creator,
+          state: publicState(war, account.slotId) });
+      }
+      if(hasFaction && !war.slots.some(s => s.faction === b.faction &&
+           !s.leader && s.kind === "npc"))
+        return send(res, 409, { error: "fazione-piena" });
+      const { account, token } = createAccount(war, nick, pin, false);
+      if(hasFaction) assignSlot(war, account, b.faction);
+      saveDb();
+      return send(res, 201, { warId: war.id, token,
+        slotId: account.slotId || null, recovered: false,
+        creator: false, state: publicState(war, account.slotId) });
+    }
+
+    if(parts[0] === "wars" && parts[1]){
+      const war = DB.wars[parts[1]];
+      if(!war) return send(res, 404, { error: "guerra-non-trovata" });
+      ensureWar(war);
+      const me = authPlayer(war, req);
+
+      if(req.method === "GET" && parts[2] === "state")
+        return send(res, 200, publicState(war, me && me.slotId));
+
+      // Squadre fantasma: giocatori veri (escluso chi chiede),
+      // filtrabili per alleanza/fazione. team include `full`.
+      if(req.method === "GET" && parts[2] === "ghosts"){
+        const al = url.searchParams.get("alliance");
+        const fac = url.searchParams.get("faction");
+        const ghosts = war.slots
+          .filter(s => s.kind === "player" && s.team && s.team.length &&
+            (!me || s.id !== me.slotId) &&
+            (!al || allianceOf(war, s.faction) === al) &&
+            (!fac || s.faction === fac))
+          .map(s => ({ slotId: s.id, name: s.name, faction: s.faction,
+            alliance: allianceOf(war, s.faction), points: s.points,
+            team: s.team }));
+        return send(res, 200, { ghosts });
+      }
+
+      if(!me) return send(res, 401, { error: "token" });
+      const account = realAccount(war, me);
+      const mySlot = me.slotId ? slotOf(war, me.slotId) : null;
+
+      // POST /wars/:id/choose-faction {faction}
+      if(req.method === "POST" && parts[2] === "choose-faction"){
+        const b = await readBody(req);
+        if(!TYPES.includes(b.faction))
+          return send(res, 400, { error: "fazione" });
+        if(mySlot){
+          if(mySlot.faction === b.faction)
+            return send(res, 200, { slotId: mySlot.id,
+              state: publicState(war, mySlot.id) });
+          return send(res, 409, { error: "fazione-gia-scelta" });
+        }
+        if(war.status !== "open")
+          return send(res, 409, { error: "guerra-chiusa" });
+        const slot = assignSlot(war, account, b.faction);
+        if(!slot) return send(res, 409, { error: "fazione-piena" });
+        saveDb();
+        return send(res, 200, { slotId: slot.id,
+          state: publicState(war, slot.id) });
+      }
+
+      // POST /wars/:id/settings {settings} — solo creatore; vale
+      // dal prossimo avanzamento di giornata.
+      if(req.method === "POST" && parts[2] === "settings"){
+        if(!me.creator) return send(res, 403, { error: "solo-creatore" });
+        const b = await readBody(req);
+        war.pendingSettings = sanitizeSettings(
+          b.settings || b, war.settings);
+        saveDb();
+        return send(res, 200, { settings: clone(war.settings),
+          pendingSettings: clone(war.pendingSettings),
+          state: publicState(war, me.slotId) });
+      }
+
+      // POST /wars/:id/sync {presence, chatSince} — anche pending.
+      if(req.method === "POST" && parts[2] === "sync"){
+        const b = await readBody(req);
+        expireChallenges(war);
+        const now = Date.now();
+        const p = b.presence && typeof b.presence === "object"
+          ? b.presence : {};
+        let dungeon = null;
+        if(p.dungeon && typeof p.dungeon === "object"){
+          const d = p.dungeon;
+          dungeon = {
+            inDungeon: d.inDungeon !== false,
+            day: parseInt(d.day, 10) || war.day,
+            theme: String(d.theme || "").slice(0, 40),
+            floor: parseInt(d.floor, 10) || 0,
+            x: Number.isFinite(Number(d.x)) ? Number(d.x) : 0,
+            y: Number.isFinite(Number(d.y)) ? Number(d.y) : 0
+          };
+          if(!dungeon.inDungeon) dungeon = null;
+        }
+        const key = me.slotId || ("pending:" + me.nick.toLowerCase());
+        war.presence[key] = {
+          slotId: me.slotId || null, nick: me.nick,
+          faction: mySlot ? mySlot.faction : null,
+          alliance: mySlot ? allianceOf(war, mySlot.faction) : null,
+          screen: String(p.screen || "").slice(0, 40),
+          dungeon, lastSeen: now
+        };
+        saveDb();
+        const since = Number(b.chatSince != null ? b.chatSince
+          : b.since) || 0;
+        return send(res, 200, { serverNow: now,
+          state: publicState(war, me.slotId),
+          chat: mySlot ? visibleChat(war, mySlot, since) : [],
+          pvp: myPvp(war, me.slotId) });
+      }
+
+      // POST /wars/:id/advance (solo creatore/admin o test locale)
+      if(req.method === "POST" && parts[2] === "advance"){
+        if(ADMIN_KEY && req.headers["x-admin-key"] !== ADMIN_KEY)
+          return send(res, 403, { error: "admin" });
+        const gains = advanceDay(war);
+        return send(res, 200, { advanced: !!gains, day: war.day,
+          status: war.status,
+          topGains: (gains || []).sort((a, b) => b.gain - a.gain).slice(0, 5),
+          state: publicState(war, me.slotId) });
+      }
+
+      // Da qui in poi serve uno slot (fazione scelta).
+      if(!mySlot) return send(res, 409, { error: "scegli-fazione" });
+
+      // POST /wars/:id/day/finish — quando tutti i giocatori veri
+      // hanno finito, la giornata avanza subito.
+      if(req.method === "POST" && parts[2] === "day" &&
+         parts[3] === "finish"){
+        if(war.status !== "open")
+          return send(res, 409, { error: "guerra-chiusa" });
+        war.finishedBy[mySlot.id] = Date.now();
+        const humans = war.slots.filter(s => s.kind === "player");
+        let advanced = false;
+        if(humans.length >= 1 &&
+           humans.every(s => war.finishedBy[s.id]))
+          advanced = !!advanceDay(war);
+        saveDb();
+        return send(res, 200, { finished: true, advanced,
+          state: publicState(war, mySlot.id) });
+      }
+
+      // Chat: POST {channel:"fazione"|"alleanza"|"globale", text}
+      // La chiave del canale è derivata dal server, mai dal client.
+      if(parts[2] === "chat" && req.method === "POST"){
+        const b = await readBody(req);
+        if(!["fazione", "alleanza", "globale"].includes(b.channel))
+          return send(res, 400, { error: "canale" });
+        const text = String(b.text || "").trim().slice(0, 300);
+        if(!text) return send(res, 400, { error: "testo-vuoto" });
+        const now = Date.now();
+        if(account.lastChatAt && now - account.lastChatAt < 1500)
+          return send(res, 429, { error: "rate-limit",
+            retryAfterMs: 1500 - (now - account.lastChatAt) });
+        account.lastChatAt = now;
+        const alliance = allianceOf(war, mySlot.faction);
+        const key = b.channel === "fazione"
+          ? "fazione:" + mySlot.faction
+          : b.channel === "alleanza" ? "alleanza:" + alliance
+          : "globale";
+        const msg = { id: "msg-" + rnd(6), ts: now,
+          channel: b.channel, channelKey: key, nick: me.nick,
+          slotId: mySlot.id, faction: mySlot.faction, alliance, text };
+        if(!Array.isArray(war.chat[key])) war.chat[key] = [];
+        war.chat[key].push(msg);
+        if(war.chat[key].length > 200)
+          war.chat[key] = war.chat[key].slice(-200);
+        saveDb();
+        return send(res, 201, { ok: true, message: msg });
+      }
+      if(parts[2] === "chat" && req.method === "GET"){
+        const since = Number(url.searchParams.get("since")) || 0;
+        const chat = visibleChat(war, mySlot, since);
+        return send(res, 200, { chat, messages: chat,
+          serverNow: Date.now() });
+      }
+
+      // POST /wars/:id/team {team:[{sp,level,moves,ability,held,
+      //   shiny,full}]} — full = oggetto Pokémon completo (cap 20k).
+      if(req.method === "POST" && parts[2] === "team"){
+        const b = await readBody(req);
+        if(!Array.isArray(b.team) || b.team.length < 1 || b.team.length > 6)
+          return send(res, 400, { error: "squadra" });
+        const clean = b.team.map(m => {
+          m = m && typeof m === "object" ? m : {};
+          const entry = {
+            sp: clamp(parseInt(m.sp != null ? m.sp
+              : (m.full && (m.full.sp != null ? m.full.sp
+                 : m.full.species)), 10) || 0, 1, 20000),
+            level: clamp(parseInt(m.level, 10) || 5, 1, 100),
+            moves: Array.isArray(m.moves)
+              ? m.moves.slice(0, 4).map(x => String(x).slice(0, 12)) : [],
+            ability: String(m.ability || "").slice(0, 40),
+            held: String(m.held || "").slice(0, 40),
+            shiny: !!m.shiny
+          };
+          if(m.full && typeof m.full === "object"){
+            try {
+              const json = JSON.stringify(m.full);
+              if(json && json.length <= 20000)
+                entry.full = JSON.parse(json); // via funzioni/undefined
+            } catch(e){ /* full non serializzabile: scartato */ }
+          }
+          return entry;
+        }).filter(m => m.sp > 0);
+        if(!clean.length) return send(res, 400, { error: "squadra" });
+        mySlot.team = clean; saveDb();
+        return send(res, 200, { ok: true, size: clean.length,
+          team: clean });
+      }
+
+      // POST /wars/:id/points {transactions:[{key,delta,source,day}]}
+      if(req.method === "POST" && parts[2] === "points"){
+        if(war.status !== "open")
+          return send(res, 409, { error: "guerra-chiusa" });
+        const b = await readBody(req);
+        const txs = Array.isArray(b.transactions) ? b.transactions : [];
+        if(txs.length > 100)
+          return send(res, 400, { error: "troppe-transazioni" });
+        const seen = new Set(war.ledger.map(e => e.key));
+        // Consumi giornalieri già registrati per questo slot.
+        const used = {};
+        let usedPos = 0, usedNeg = 0;
+        for(const e of war.ledger){
+          if(e.slotId !== mySlot.id || e.day !== war.day) continue;
+          if(e.delta > 0){ used[e.source] = (used[e.source] || 0) + e.delta;
+            usedPos += e.delta; }
+          else usedNeg += e.delta;
+        }
+        const results = [];
+        for(const tx of txs){
+          const key = String(tx.key || "").slice(0, 80);
+          let delta = Math.round(Number(tx.delta) || 0);
+          const day = parseInt(tx.day, 10);
+          if(!key || !delta){ results.push({ key, status: "invalid" }); continue; }
+          if(seen.has(key)){ results.push({ key, status: "duplicate" }); continue; }
+          if(day !== war.day){
+            results.push({ key, status: day > war.day ? "future-day" : "past-day" });
+            continue;
+          }
+          const source = SOURCE_CAPS[tx.source] !== undefined
+            ? tx.source : classifySource(tx.source || tx.reason);
+          if(delta > 0){
+            const capLeft = Math.min(
+              (SOURCE_CAPS[source] || 80) - (used[source] || 0),
+              DAILY_POS_CAP - usedPos);
+            if(capLeft <= 0){ results.push({ key, status: "cap" }); continue; }
+            delta = Math.min(delta, capLeft);
+            used[source] = (used[source] || 0) + delta; usedPos += delta;
+          } else {
+            const capLeft = DAILY_NEG_CAP - usedNeg; // negativo
+            if(capLeft >= 0){ results.push({ key, status: "cap" }); continue; }
+            delta = Math.max(delta, capLeft); usedNeg += delta;
+          }
+          mySlot.points = Math.max(0, mySlot.points + delta);
+          war.ledger.push({ key, slotId: mySlot.id,
+            faction: mySlot.faction,
+            alliance: allianceOf(war, mySlot.faction),
+            source, delta, day, ts: Date.now() });
+          seen.add(key);
+          results.push({ key, status: "accepted", delta });
+        }
+        if(war.ledger.length > 20000)
+          war.ledger = war.ledger.slice(-20000);
+        saveDb();
+        return send(res, 200, { results, myPoints: mySlot.points,
+          state: publicState(war, mySlot.id) });
+      }
+
+      // ---------- PvP sincrono nel dungeon ----------
+      if(parts[2] === "pvp" && req.method === "POST"){
+        expireChallenges(war);
+        const b = await readBody(req);
+        const now = Date.now();
+
+        if(parts[3] === "challenge"){
+          const target = slotOf(war, String(b.targetSlotId || ""));
+          if(!target) return send(res, 404, { error: "target" });
+          if(target.id === mySlot.id || target.kind !== "player")
+            return send(res, 409, { error: "target-non-umano" });
+          if(allianceOf(war, target.faction) ===
+             allianceOf(war, mySlot.faction))
+            return send(res, 409, { error: "stessa-alleanza" });
+          const existing = war.pvp.challenges.find(c =>
+            c.status === "pending" &&
+            pairKey(c.from, c.to) === pairKey(mySlot.id, target.id));
+          if(existing)
+            return send(res, 200,
+              { challenge: challengeView(war, existing) });
+          const myPres = war.presence[mySlot.id];
+          const tgPres = war.presence[target.id];
+          const myD = myPres && myPres.dungeon;
+          const tgD = tgPres && tgPres.dungeon;
+          if(!myD || !myD.inDungeon || !tgD || !tgD.inDungeon)
+            return send(res, 409, { error: "presenza-dungeon" });
+          if(myD.day !== tgD.day || myD.theme !== tgD.theme ||
+             myD.floor !== tgD.floor)
+            return send(res, 409, { error: "dungeon-diverso" });
+          if(Math.abs(myD.x - tgD.x) + Math.abs(myD.y - tgD.y) > 1)
+            return send(res, 409, { error: "troppo-lontano" });
+          // Cap v1.54: la sfida è possibile solo tra giocatori
+          // reciprocamente visibili in dungeon (max 1 alleato +
+          // 2 nemici per giocatore): niente incontri da fuori campo.
+          if(!dungeonVisibleIds(war, mySlot.id).has(target.id) ||
+             !dungeonVisibleIds(war, target.id).has(mySlot.id))
+            return send(res, 409, { error: "fuori-campo-visivo" });
+          const busy = id =>
+            war.pvp.challenges.some(c => c.status === "pending" &&
+              (c.from === id || c.to === id)) ||
+            war.pvp.battles.some(x => x.status === "active" &&
+              (x.host === id || x.guest === id));
+          if(busy(mySlot.id) || busy(target.id))
+            return send(res, 409, { error: "pvp-in-corso" });
+          const cdUntil = war.pvp.cooldowns[
+            pairKey(mySlot.id, target.id)] || 0;
+          if(cdUntil > now)
+            return send(res, 409, { error: "cooldown",
+              cooldownUntil: cdUntil, retryAfterMs: cdUntil - now });
+          const challenge = { id: "ch-" + rnd(6), from: mySlot.id,
+            to: target.id, status: "pending", createdAt: now,
+            expiresAt: now + 45e3, day: war.day };
+          war.pvp.challenges.push(challenge);
+          saveDb();
+          return send(res, 201,
+            { challenge: challengeView(war, challenge) });
+        }
+
+        if(parts[3] === "respond"){
+          const c = war.pvp.challenges
+            .find(x => x.id === String(b.challengeId || ""));
+          if(!c) return send(res, 404, { error: "sfida-non-trovata" });
+          if(c.to !== mySlot.id && c.from !== mySlot.id)
+            return send(res, 403, { error: "non-partecipi" });
+          if(c.status !== "pending")
+            return send(res, 409, { error: "sfida-non-pendente",
+              challenge: challengeView(war, c) });
+          // Sfidante: confermare = restare in attesa dell'altro;
+          // rifiutare = ritirarsi col malus (entrambi devono volere).
+          if(c.from === mySlot.id && b.accept)
+            return send(res, 200, { challenge: challengeView(war, c),
+              waiting: true });
+          if(c.from === mySlot.id && !b.accept){
+            c.status = "refused"; c.respondedAt = now;
+            const target = slotOf(war, c.to);
+            awardPoints(war, mySlot,
+              -Math.round(15 * momentum145(war,
+                allianceOf(war, mySlot.faction)).malusMult),
+              "pvp-" + c.id + "-refuse", "pvp");
+            if(target) awardPoints(war, target, 10,
+              "pvp-" + c.id + "-refuse-bonus", "pvp");
+            war.pvp.cooldowns[pairKey(c.from, c.to)] = now + 10 * 60e3;
+            saveDb();
+            return send(res, 200, { challenge: challengeView(war, c),
+              state: publicState(war, mySlot.id) });
+          }
+          c.respondedAt = now;
+          if(!b.accept){
+            c.status = "refused";
+            const challenger = slotOf(war, c.from);
+            awardPoints(war, mySlot,
+              -Math.round(15 * momentum145(war,
+                allianceOf(war, mySlot.faction)).malusMult),
+              "pvp-" + c.id + "-refuse", "pvp");
+            if(challenger) awardPoints(war, challenger, 10,
+              "pvp-" + c.id + "-refuse-bonus", "pvp");
+            war.pvp.cooldowns[pairKey(c.from, c.to)] = now + 10 * 60e3;
+            saveDb();
+            return send(res, 200, { challenge: challengeView(war, c),
+              state: publicState(war, mySlot.id) });
+          }
+          c.status = "accepted";
+          const host = slotOf(war, c.from);
+          const battle = { id: "bt-" + rnd(6), host: c.from,
+            guest: c.to, day: war.day, turn: 1, status: "active",
+            actions: {}, snapshot: null, snapshotTurn: 0,
+            teams: { host: clone(host && host.team) || [],
+                     guest: clone(mySlot.team) || [] },
+            createdAt: now, lastActivityAt: now, winner: null };
+          war.pvp.battles.push(battle);
+          c.battleId = battle.id;
+          saveDb();
+          return send(res, 200, { battle: battleView(war, battle,
+              mySlot.id),
+            challenge: challengeView(war, c),
+            state: publicState(war, mySlot.id) });
+        }
+
+        const battle = war.pvp.battles
+          .find(x => x.id === String(b.battleId || ""));
+        if(["action", "snapshot", "finish", "claim-timeout"]
+             .includes(parts[3])){
+          if(!battle)
+            return send(res, 404, { error: "battaglia-non-trovata" });
+          if(battle.host !== mySlot.id && battle.guest !== mySlot.id)
+            return send(res, 403, { error: "non-partecipi" });
+        }
+
+        if(parts[3] === "action"){
+          if(battle.status !== "active")
+            return send(res, 409, { error: "battaglia-chiusa",
+              battle: battleView(war, battle, mySlot.id) });
+          const action = b.action && typeof b.action === "object"
+            ? b.action : {};
+          if(!["move", "switch", "surrender"].includes(action.type))
+            return send(res, 400, { error: "azione" });
+          const turn = parseInt(b.turn, 10);
+          if(action.type !== "surrender" && turn !== battle.turn)
+            return send(res, 409, { error: "turno-sbagliato",
+              battle: battleView(war, battle, mySlot.id) });
+          const otherId = battle.host === mySlot.id
+            ? battle.guest : battle.host;
+          const bothIn = battle.actions[mySlot.id] &&
+            battle.actions[mySlot.id].turn === battle.turn &&
+            battle.actions[otherId] &&
+            battle.actions[otherId].turn === battle.turn;
+          if(bothIn)
+            return send(res, 409, { error: "azioni-bloccate",
+              battle: battleView(war, battle, mySlot.id) });
+          const clean = { type: action.type };
+          for(const [k, v] of Object.entries(action)){
+            if(k === "type") continue;
+            if(typeof v === "string") clean[k] = v.slice(0, 40);
+            else if(typeof v === "number" || typeof v === "boolean")
+              clean[k] = v;
+          }
+          if(clean.index != null)
+            clean.index = clamp(parseInt(clean.index, 10) || 0, 0, 5);
+          battle.actions[mySlot.id] =
+            { turn: battle.turn, action: clean, ts: now };
+          battle.lastActivityAt = now;
+          saveDb();
+          return send(res, 200,
+            { battle: battleView(war, battle, mySlot.id) });
+        }
+
+        if(parts[3] === "snapshot"){
+          if(battle.host !== mySlot.id)
+            return send(res, 403, { error: "solo-host" });
+          if(battle.status !== "active")
+            return send(res, 409, { error: "battaglia-chiusa" });
+          const turn = parseInt(b.turn, 10) || battle.turn;
+          if(turn <= (battle.snapshotTurn || 0))
+            return send(res, 200, { ok: true, duplicate: true });
+          let state = null;
+          try {
+            const json = JSON.stringify(b.state != null ? b.state : null);
+            if(json && json.length <= 512 * 1024)
+              state = JSON.parse(json);
+          } catch(e){ return send(res, 400, { error: "snapshot" }); }
+          battle.snapshot = state;
+          battle.snapshotTurn = turn;
+          battle.actions = {};
+          if(!(state && state.over)) battle.turn = turn + 1;
+          battle.lastActivityAt = now;
+          saveDb();
+          return send(res, 200, { ok: true,
+            battle: battleView(war, battle, mySlot.id) });
+        }
+
+        if(parts[3] === "finish"){
+          if(battle.status === "finished")
+            return send(res, 200, { battle: battleView(war, battle,
+                mySlot.id),
+              state: publicState(war, mySlot.id) });
+          const winnerId = String(b.winnerSlotId || "");
+          if(winnerId !== battle.host && winnerId !== battle.guest)
+            return send(res, 400, { error: "vincitore" });
+          finishBattle(war, battle, winnerId, b.reason);
+          return send(res, 200, { battle: battleView(war, battle,
+              mySlot.id),
+            state: publicState(war, mySlot.id) });
+        }
+
+        if(parts[3] === "claim-timeout"){
+          if(battle.status !== "active")
+            return send(res, 409, { error: "battaglia-chiusa" });
+          const otherId = battle.host === mySlot.id
+            ? battle.guest : battle.host;
+          const otherPres = war.presence[otherId];
+          const otherGone = !otherPres ||
+            now - (otherPres.lastSeen || 0) > 60e3;
+          const myAction = battle.actions[mySlot.id];
+          const otherAction = battle.actions[otherId];
+          const waitingAction = !!(myAction &&
+            myAction.turn === battle.turn &&
+            !(otherAction && otherAction.turn === battle.turn) &&
+            now - myAction.ts > 90e3);
+          if(!((now - battle.lastActivityAt > 90e3 && otherGone) ||
+               waitingAction))
+            return send(res, 409, { error: "timeout-non-maturo" });
+          finishBattle(war, battle, mySlot.id, "timeout");
+          return send(res, 200, { ok: true,
+            battle: battleView(war, battle, mySlot.id),
+            state: publicState(war, mySlot.id) });
+        }
+      }
+    }
+    return send(res, 404, { error: "not-found" });
+  } catch(e){
+    return send(res, 500, { error: "server", detail: String(e.message || e) });
+  }
+});
+if(require.main === module){
+  initStorage()
+    .then(() => server.listen(PORT, () =>
+      console.log("Guerra delle Isole online server :" + PORT +
+        " (storage: " + storageMode + ")")))
+    .catch(e => { console.error("Avvio fallito:", e.message);
+      process.exit(1); });
+}
+module.exports = { server, createWar, advanceDay, totals,
+  classifySource, SOURCE_CAPS, initStorage, persistNow, catchUpDays,
+  ensureWar, sanitizeSettings, publicState, dungeonVisibleIds,
+  DUNGEON_MAX_ALLY, DUNGEON_MAX_ENEMY,
+  _db: () => DB, _storageMode: () => storageMode };

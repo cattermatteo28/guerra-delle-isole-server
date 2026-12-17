@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "mongodb": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "guerra-delle-isole-online",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/online.test.js && node test/online140.test.js && node test/mongo.test.js && node test/online154.test.js"
+  },
+  "version": "1.54.0"
+}
