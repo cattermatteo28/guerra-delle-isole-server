@@ -26,14 +26,14 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.57";
+const VERSION = "1.58";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
 const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
 const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
 const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
-  "Colossi e allenatori meno aggressivi, fog online personale, dungeon leggermente piu grandi.";
+  "Download aggiornamento nativo con percentuale e installazione in-app.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
