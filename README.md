@@ -331,3 +331,7 @@ prima lettura (account vecchi, impostazioni di default).
 
 - Dungeon a tutto schermo (entrambi i modi): camera zoom centrata sul giocatore che riempie lo spazio disponibile senza deformare le caselle quadrate, pulsante Intera/Zoom per vedere tutta la mappa.
 - Rimossa la card informativa sotto la mappa: resta solo l'header essenziale con nome dungeon, piano, giorno ed esplorazione. Controlli Squadra/frecce/Zaino/Legenda/Ritirati sempre visibili, niente scroll.
+
+## Novità v1.68
+
+- Zoom dungeon ridotto a misura intermedia dopo lo screenshot Foresta Antica: caselle target 48-56px su telefoni 360-430px, più contesto intorno al giocatore e mappa che riempie l'area senza tile giganti. Toggle Intera/Zoom e controlli Squadra/frecce/Zaino invariati.
