@@ -13858,15 +13858,23 @@ processBattleQueue = function(){
       target = pool.length ? choice(pool) : act.actor;
     } else if(isSingleTarget117(moveId)){
       if(!target || target.mon.hp <= 0){
-        // Bersaglio esausto/assente: la mossa fallisce, NON
-        // colpisce il compagno. PP consumato come nei giochi veri.
-        const slot = act.actor.mon.moves.find(m=>m.id===moveId);
-        if(slot && slot.pp > 0) slot.pp--;
-        B.log.push("🚫 " + monName(act.actor.mon) + " usa " +
-          moveObj(moveId).nome + ", ma il bersaglio è già esausto: " +
-          "la mossa fallisce!");
-        recordMoveUsed(act.actor, moveObj(moveId));
-        continue;
+        // v1.71 canonico: se lo slot scelto e' esausto prima
+        // dell'esecuzione, la mossa a bersaglio singolo si
+        // reindirizza sul bersaglio valido previsto dalla sua
+        // classe (altro nemico; regole alleato in helper).
+        const redirected171 = canonicalRedirect171(
+          act.actor, target, moveId,
+          {side:act.targetSide, idx:act.targetIdx||0});
+        if(!redirected171){
+          const slot = act.actor.mon.moves.find(m=>m.id===moveId);
+          if(slot && slot.pp > 0) slot.pp--;
+          B.log.push("🚫 " + monName(act.actor.mon) + " usa " +
+            moveObj(moveId).nome + ", ma il bersaglio è già esausto: " +
+            "la mossa fallisce!");
+          recordMoveUsed(act.actor, moveObj(moveId));
+          continue;
+        }
+        target = redirected171;
       }
       target = redirectTarget117(act.actor, target, moveId);
     } else {
@@ -13911,15 +13919,22 @@ executeMoveInner = function(actor, target, moveId, opts){
   }
   if(moveId === "476") vol(actor).ragePowder117 = true;
   if(moveId === "266") vol(actor).ragePowder117 = false;
-  // Chiamata diretta con bersaglio esausto: mai reindirizzare.
+  // v1.71: anche chiamata diretta/mossa chiamata con bersaglio
+  // esausto segue il reindirizzamento canonico; fallisce solo
+  // se non resta alcun bersaglio valido per la classe.
   if(target && target !== actor && target.mon.hp <= 0 &&
      isSingleTarget117(moveId)){
-    const slot = actor.mon.moves.find(m=>m.id===moveId);
-    if(slot && slot.pp > 0 && !opts.metronome) slot.pp--;
-    logB("🚫 " + monName(actor.mon) + " usa " + mv.nome +
-      ", ma il bersaglio è già esausto: la mossa fallisce!");
-    recordMoveUsed(actor, mv);
-    return;
+    const redirected171 = canonicalRedirect171(
+      actor, target, moveId, slotOf117(target));
+    if(!redirected171){
+      const slot = actor.mon.moves.find(m=>m.id===moveId);
+      if(slot && slot.pp > 0 && !opts.metronome) slot.pp--;
+      logB("🚫 " + monName(actor.mon) + " usa " + mv.nome +
+        ", ma il bersaglio è già esausto: la mossa fallisce!");
+      recordMoveUsed(actor, mv);
+      return;
+    }
+    target = redirected171;
   }
   _executeMoveInner117(actor, target, moveId, opts);
 };
@@ -27289,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.70";
+const APP_VERSION_155 = "1.71";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -30306,6 +30321,55 @@ getItem = function(id){
   }
   return it;
 };
+
+// ============================================================
+// PATCH_V171 — Reindirizzamento canonico in lotta doppia.
+// Screenshot Spritzee/Vento di Fata su Geodude gia' esausto:
+// nei giochi canonici una mossa a bersaglio singolo non
+// fallisce se l'altro avversario e' ancora attivo, viene
+// reindirizzata su di lui. Matrice:
+// - single/any su nemico esausto -> altro nemico vivo;
+// - any su alleato esausto -> nemico vivo nello slot
+//   corrispondente (o primo vivo), effetto da nemico;
+// - selfOrAlly su alleato esausto -> chi la usa;
+// - ally-only su alleato esausto -> fallisce (nessun altro
+//   alleato in doppia);
+// - area/campo/se'/nemico casuale/compagno esausto: invariati.
+// Follow Me/Rage Powder e Parafulmine/Acquascolo restano
+// applicati dopo, sul bersaglio reindirizzato. Stessa coda
+// per giocatore, IA alleata/nemica, co-op e PvP host.
+// ============================================================
+const PATCH_V171 = true;
+function canonicalRedirect171(actor, target, moveId, slot){
+  if(!B || !actor || actor.mon.hp <= 0) return null;
+  if(target && target.mon.hp > 0) return target;
+  const cls = targetClass127(moveId);
+  if(!["single","any","ally","selfOrAlly"].includes(cls))
+    return null;
+  const own = actor.side === "ally" ? B.allies : B.foes;
+  const opp = actor.side === "ally" ? B.foes : B.allies;
+  const targetSide = slot && slot.side ? slot.side
+    : (target ? target.side : null);
+  const targetIdx = slot && Number.isInteger(slot.idx) ? slot.idx : 0;
+  let next = null;
+  if(cls === "selfOrAlly" && targetSide === actor.side){
+    next = actor;
+  } else if(cls === "ally"){
+    next = own.find(c=>c !== actor && c.mon.hp > 0) || null;
+  } else if(cls === "any" && targetSide === actor.side){
+    next = (opp[targetIdx] && opp[targetIdx].mon.hp > 0)
+      ? opp[targetIdx] : (opp.find(c=>c.mon.hp > 0) || null);
+  } else {
+    // single (e any su nemico): altro avversario attivo.
+    next = opp.find(c=>c !== target && c.mon.hp > 0) || null;
+  }
+  if(!next || next.mon.hp <= 0) return null;
+  const oldName = target ? monName(target.mon) : "Il bersaglio scelto";
+  B.log.push("🎯 " + oldName + " è già esausto: " +
+    moveObj(moveId).nome + " viene reindirizzata su " +
+    monName(next.mon) + "!");
+  return next;
+}
 
 
 // ---------- AVVIO ----------
