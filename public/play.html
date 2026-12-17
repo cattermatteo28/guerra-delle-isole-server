@@ -27304,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.73";
+const APP_VERSION_155 = "1.74";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -31230,6 +31230,304 @@ loadGame=function(){
   if(ok&&G){ ensure173(); if(!isOnline140()) refreshListings173(); }
   return ok;
 };
+
+// ============================================================
+// PATCH_V174 — IV/nature casuali canonici, Capsula Abilita'
+// rara e canonica, niente informativa lunga al Mercato,
+// Torneo dei Campioni scrollabile su telefono. Entrambi modi.
+// 1) Rimossi i bonus cattura v1.72 (2 IV a 25-31, 3 se
+//    cromatico, 50% natura adatta): IV 0-31 e natura tra le
+//    25 restano quelli casuali dell'incontro, anche cromatici
+//    e al mercato. Eccezione dichiarata: Alfa (3 IV elevati
+//    26-31 e natura da ruolo alla generazione, come prima).
+//    Restano punti/Pokedex/fiducia cattura cappati.
+// 2) Capsula Abilita' (gia' esistente, non duplicata): cambia
+//    solo tra le due abilita' regolari; mai da/verso la
+//    nascosta, mai se regolare unica. Nei dati abilita[] e'
+//    in ordine di slot: 3 voci = 2 regolari + nascosta,
+//    2 voci = 1 regolare + nascosta, 1 voce = regolare unica
+//    (audit base: 530/326/169 specie). Trovata: resta Capsula
+//    solo il 35% delle volte (altrimenti Pepita), max 3
+//    trovate per guerra; comprata dal mercante errante
+//    (esclusiva dal giorno 12, 45.000 ₽ di base + ricarico)
+//    non consuma il tetto. Fonti nominali esistenti: forziere
+//    8% prima dei gate pietra/strumento (~5,8% effettivo dal
+//    giorno 8 -> ~2,0% dopo il filtro 35%), eventi rari,
+//    campo/ricompense. UI Zaino con anteprima attuale->nuova
+//    o motivo di blocco; dettaglio squadra/Box con pulsante.
+// 3) Via la card informativa lunga dal Mercato Pokemon.
+// 4) Torneo giorno 30 online non scrollabile: classi di
+//    blocco scroll (battle/dungeon) rimosse a ogni render del
+//    Torneo, scroll verticale esplicito touch, modale attesa
+//    stale chiusa, posizione preservata nei re-render di sync,
+//    pulsante partita sticky raggiungibile.
+// ============================================================
+const PATCH_V174 = true;
+
+// ---------- 1) IV/nature canonici alla cattura ----------
+const _tryCapture174 = tryCapture;
+tryCapture = function(ballId){
+  const foe = B && B.foes && B.foes[0] ? B.foes[0].mon : null;
+  const ivBefore = foe ? foe.ivs.slice() : null;
+  const natureBefore = foe ? foe.nature : null;
+  const ended = _tryCapture174(ballId);
+  if(ended && B && B.result === "captured" && foe && !foe.alpha){
+    foe.ivs = ivBefore;
+    foe.nature = natureBefore;
+    if(foe.mintNature) delete foe.mintNature;
+    foe.hp = clamp(foe.hp, 1, statsOf(foe)[0]);
+    B.log = B.log.map(function(l){
+      if(l.indexOf("Cattura premiata: IV") >= 0)
+        return "🔴 Cattura canonica: IV " +
+          ivBefore.reduce((a,b)=>a+b,0) + "/186 e natura " +
+          natureBefore + " restano casuali come nell'incontro. " +
+          "Pokédex segnato come catturato.";
+      return l;
+    });
+    saveGame(true);
+  }
+  return ended;
+};
+const _battleBallPrompt174 = battleBallPrompt;
+battleBallPrompt = function(){
+  _battleBallPrompt174();
+  try{
+    const el = document.getElementById("modal");
+    if(el && el.innerHTML)
+      el.innerHTML = el.innerHTML
+        .replace("fiducia capo cappata e IV migliori. " +
+          "Al mercato trovi solo basi ordinarie e care.",
+          "fiducia capo cappata. IV e natura restano " +
+          "casuali canonici, come nei giochi originali.");
+  }catch(e){}
+};
+
+// ---------- 2) Capsula Abilita' canonica e rara ----------
+if(ITEMS.capsula){
+  ITEMS.capsula.desc = "Strumento raro: scambia l'abilità " +
+    "regolare di un Pokémon con l'altra regolare. Non tocca " +
+    "l'abilità nascosta e non funziona con una sola regolare.";
+}
+function regularAbilities174(sp){
+  if(!sp || !Array.isArray(sp.abilita) || !sp.abilita.length)
+    return [];
+  return sp.abilita.length >= 3 ? sp.abilita.slice(0,2)
+                                 : sp.abilita.slice(0,1);
+}
+function hiddenAbility174(sp){
+  if(!sp || !Array.isArray(sp.abilita) || sp.abilita.length < 2)
+    return null;
+  return sp.abilita[sp.abilita.length-1];
+}
+function capsuleTarget174(mon){
+  const sp = mon && SPECIES[mon.sp];
+  if(!sp) return {ok:false, reason:"Pokémon non valido."};
+  const regular = regularAbilities174(sp);
+  if(mon.ability === hiddenAbility174(sp))
+    return {ok:false, hidden:true,
+      reason:"Ha l'abilità nascosta (" + mon.ability +
+        "): la Capsula non la cambia."};
+  if(regular.length < 2)
+    return {ok:false,
+      reason:"Ha una sola abilità regolare (" + mon.ability +
+        "): niente da scambiare."};
+  if(!regular.includes(mon.ability))
+    return {ok:false,
+      reason:"Abilità attuale non regolare: Capsula non applicabile."};
+  return {ok:true, from:mon.ability,
+    to:regular.find(a=>a !== mon.ability)};
+}
+const _useItemOn174 = useItemOn;
+useItemOn = function(itemId, u){
+  if(itemId !== "capsula")
+    return _useItemOn174.apply(this, arguments);
+  const mon = findMon(u);
+  if(!mon || !G.inv.capsula) return;
+  const t = capsuleTarget174(mon);
+  if(!t.ok){ toast("💊 " + t.reason); return; }
+  mon.ability = t.to;
+  mon.abilitySlot = SPECIES[mon.sp].abilita.indexOf(t.to);
+  addItem("capsula", -1);
+  closeModal(); saveGame(true); render();
+  toast("💊 " + monName(mon) + ": abilità " + t.from +
+    " → " + t.to + "!");
+};
+// Zaino: anteprima attuale -> nuova, o motivo di blocco.
+const _useItemPrompt174 = useItemPrompt;
+useItemPrompt = function(itemId){
+  if(itemId !== "capsula")
+    return _useItemPrompt174.apply(this, arguments);
+  const it = getItem(itemId);
+  let btns = "";
+  for(const mon of G.team.concat(G.box)){
+    const t = capsuleTarget174(mon);
+    btns += '<button style="width:100%;margin:4px 0" ' +
+      (t.ok ? "" : "disabled") +
+      ' onclick="useItemOn(\'capsula\',\'' + mon.uid + '\')">' +
+      '<img src="' + spriteUrl(SPECIES[mon.sp].dex, mon.shiny) +
+      '" style="width:34px;height:34px;vertical-align:middle;' +
+      'image-rendering:pixelated" ' +
+      'onerror="this.style.display=\'none\'"> ' +
+      esc(monName(mon)) + " Lv." + mon.level +
+      (G.team.includes(mon) ? " (squadra)" : " (Box)") +
+      "<br><span class=\"small\">" +
+      (t.ok ? "💊 " + esc(t.from) + " → <b>" + esc(t.to) + "</b>"
+            : "⛔ " + esc(t.reason)) + "</span></button>";
+  }
+  showModal("<h2>" + itemIcon(it) + " " + it.nome + " ×" +
+    (G.inv.capsula || 0) + "</h2><p>" + it.desc + "</p>" +
+    "<p>Su chi vuoi usarla? Viene consumata solo se lo " +
+    "scambio avviene.</p>" + btns +
+    '<button class="btn-ghost" style="width:100%" ' +
+    'onclick="closeModal()">Annulla</button>');
+};
+// Dettaglio squadra/Box: pulsante Capsula se posseduta.
+const _monDetail174 = monDetailHtml;
+monDetailHtml = function(mon){
+  let html = _monDetail174(mon);
+  if(G && G.inv && G.inv.capsula > 0 &&
+     findMon(mon.uid) === mon){
+    const t = capsuleTarget174(mon);
+    html += '<div class="card"><h3>💊 Capsula Abilità ×' +
+      G.inv.capsula + "</h3>" +
+      (t.ok
+        ? '<p class="small">Scambia <b>' + esc(t.from) +
+          "</b> con <b>" + esc(t.to) + "</b> (regolari; " +
+          "la nascosta non viene toccata).</p>" +
+          '<button class="btn-acc" style="width:100%" ' +
+          'onclick="useItemOn(\'capsula\',\'' + mon.uid +
+          '\')">Usa Capsula Abilità</button>'
+        : '<p class="small mut">⛔ ' + esc(t.reason) + "</p>") +
+      "</div>";
+  }
+  return html;
+};
+// Rarita' trovata: filtro 35%, tetto 3/guerra, acquisti esclusi.
+let _buying174 = false;
+const _buyItem174 = buyItem;
+buyItem = function(id){
+  _buying174 = true;
+  try{ return _buyItem174.apply(this, arguments); }
+  finally{ _buying174 = false; }
+};
+const _merchantBuy174 = merchantBuy;
+merchantBuy = function(id){
+  _buying174 = true;
+  try{ return _merchantBuy174.apply(this, arguments); }
+  finally{ _buying174 = false; }
+};
+const _addItem174 = addItem;
+addItem = function(id, n){
+  if(id === "capsula" && n > 0 && !_buying174 && G){
+    let kept = 0;
+    for(let i = 0; i < n; i++){
+      G.capsulaFound174 = G.capsulaFound174 || 0;
+      if(G.capsulaFound174 < 3 && Math.random() < 0.35){
+        G.capsulaFound174++; kept++;
+      } else {
+        _addItem174("pepita", 1);
+      }
+    }
+    if(kept) _addItem174("capsula", kept);
+    return;
+  }
+  return _addItem174.apply(this, arguments);
+};
+
+// ---------- 3) Mercato: niente informativa lunga ----------
+const _viewMarket174 = viewMarket;
+viewMarket = function(){
+  return _viewMarket174()
+    .replace(/<div class="card v172-note">[\s\S]*?<\/div>/, "");
+};
+
+// ---------- 4) Torneo scrollabile ----------
+(function(){
+  try{
+    if(typeof document === "undefined" || !document.head ||
+       !document.createElement) return;
+    const st = document.createElement("style");
+    st.id = "css-v174";
+    st.textContent = [
+      "body.tournament-mode174{overflow-y:auto!important;" +
+        "overflow-x:hidden;height:auto!important;" +
+        "min-height:100dvh;touch-action:pan-y}",
+      "body.tournament-mode174 #app{height:auto!important;" +
+        "max-height:none!important;overflow:visible!important;" +
+        "padding-bottom:110px}",
+      ".tournament174{touch-action:pan-y;-webkit-overflow-scrolling:touch}",
+      ".tournament-cta174{position:sticky;bottom:calc(10px + " +
+        "env(safe-area-inset-bottom));z-index:25;" +
+        "box-shadow:0 10px 28px rgba(0,0,0,.55)}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }catch(e){}
+})();
+const _viewTournament174 = viewTournament135;
+viewTournament135 = function(){
+  const html = _viewTournament174()
+    .replace('<button class="btn-red" style="width:100%;padding:14px" ' +
+      'onclick="startTournamentMatch135()">',
+      '<button class="btn-red tournament-cta174" ' +
+      'style="width:100%;padding:14px" ' +
+      'onclick="startTournamentMatch135()">')
+    .replace('<button class="btn-acc" style="width:100%;padding:14px" ' +
+      'onclick="finishTournament135()">',
+      '<button class="btn-acc tournament-cta174" ' +
+      'style="width:100%;padding:14px" ' +
+      'onclick="finishTournament135()">');
+  return '<section class="tournament174">' + html + "</section>";
+};
+function unlockTournamentScroll174(){
+  try{
+    if(!document.body || !document.body.classList) return;
+    const inTournament = screen === "torneo135";
+    document.body.classList.toggle("tournament-mode174",
+      inTournament);
+    if(inTournament){
+      document.body.classList.toggle("battle-mode", false);
+      document.body.classList.toggle("dungeon-mode165", false);
+      // Modale attesa fine giornata rimasta aperta sopra il
+      // Torneo (o vuota): chiudila, non deve bloccare scroll/tap.
+      const wrap = document.getElementById("modal-wrap");
+      const modal = document.getElementById("modal");
+      if(wrap && wrap.style && wrap.style.display === "flex" &&
+         modal && (!modal.innerHTML ||
+          modal.innerHTML.indexOf("In attesa degli altri") >= 0 ||
+          modal.innerHTML.indexOf("Giornata") >= 0 &&
+          modal.innerHTML.indexOf("finita") >= 0)){
+        wrap.style.display = "none";
+        if(typeof waitingModal140 !== "undefined")
+          waitingModal140 = false;
+      }
+    }
+  }catch(e){}
+}
+const _render174 = render;
+render = function(){
+  const sameTournament = screen === "torneo135";
+  const y = sameTournament && typeof window !== "undefined" &&
+    typeof window.scrollY === "number" ? window.scrollY : null;
+  const r = _render174.apply(this, arguments);
+  unlockTournamentScroll174();
+  // Re-render di sync online: non riportare in alto mentre
+  // l'utente sta scrollando il tabellone.
+  if(y !== null && y > 0 && window.scrollTo)
+    window.scrollTo(0, y);
+  return r;
+};
+const _renderPreserving174 = renderPreserving140;
+renderPreserving140 = function(){
+  const y = screen === "torneo135" &&
+    typeof window !== "undefined" &&
+    typeof window.scrollY === "number" ? window.scrollY : null;
+  const r = _renderPreserving174.apply(this, arguments);
+  unlockTournamentScroll174();
+  if(y !== null && y > 0 && window.scrollTo)
+    window.scrollTo(0, y);
+  return r;
+};
+
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
 if(hasSave()) loadGame();
