@@ -27289,7 +27289,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.64";
+const APP_VERSION_155 = "1.65";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -28990,6 +28990,568 @@ viewLobby155 = function(){
   return html;
 };
 const PATCH_V164_DONE = true;
+
+// =====================================================================
+// PATCH_V165 — Dungeon in primo piano senza scroll (entrambi i modi)
+// + comunella/co-op alleati online.
+// Layout: mappa protagonista a tutto schermo, info compatte sotto,
+// controlli touch sticky sempre visibili, header/nav ridotti.
+// Co-op: invito alleato accetta/rifiuta, stessa stanza max 4,
+// spawn vicini, fog condivisa solo tra compagni, marker/bussola
+// prioritari, chat gruppo, compagno vicino aiuta in battaglia
+// doppia con la sua squadra reale (ghost), ricompensa aiuto
+// singola cappata (niente bottino duplicato). Offline invariato.
+// =====================================================================
+const PATCH_V165 = true;
+
+// ---------- CSS dungeon a schermo intero ----------
+(function(){
+  try{
+    if(typeof document === "undefined" || !document.head ||
+       !document.createElement) return;
+    const st = document.createElement("style");
+    st.textContent =
+    "body.dungeon-mode165{overflow:hidden;height:100vh;height:100dvh}" +
+    "body.dungeon-mode165 #hud{flex-wrap:nowrap;overflow-x:auto;" +
+    "justify-content:flex-start;padding:4px 6px;font-size:11px;" +
+    "scrollbar-width:none}" +
+    "body.dungeon-mode165 #hud::-webkit-scrollbar{display:none}" +
+    "body.dungeon-mode165 #hud .pill{padding:3px 7px;flex:none}" +
+    "body.dungeon-mode165 #app{padding:0;max-width:640px;" +
+    "height:calc(100vh - 34px);height:calc(100dvh - 34px)}" +
+    ".dungeon165{display:flex;flex-direction:column;height:100%;" +
+    "min-height:0;overflow:hidden}" +
+    ".dungeon-head165{flex:none;display:flex;align-items:center;" +
+    "gap:6px;padding:5px 8px;font-size:13px;font-weight:800;" +
+    "background:rgba(13,19,38,.94);white-space:nowrap;overflow:hidden}" +
+    ".dungeon-head165 .dh-title165{overflow:hidden;" +
+    "text-overflow:ellipsis}" +
+    ".dungeon-head165 .dh-sub165{margin-left:auto;font-size:11px;" +
+    "color:var(--mut);font-weight:700;flex:none}" +
+    ".dungeon-map165{flex:1 1 auto;min-height:0;display:flex;" +
+    "align-items:center;justify-content:center;padding:4px}" +
+    ".dungeon-map165 #map{margin:0;width:min(100%,calc((100dvh - 285px)*var(--map-ratio165,1.45)));" +
+    "max-width:100%;max-height:100%}" +
+    ".dungeon-info165{flex:none;max-height:19dvh;overflow-y:auto;" +
+    "padding:5px 9px;font-size:12.5px;line-height:1.35;" +
+    "background:rgba(13,19,38,.88);border-top:1px solid rgba(255,255,255,.12)}" +
+    ".dungeon-info165 .card{margin:5px 0;padding:7px 9px}" +
+    ".dungeon-info165 p{margin:3px 0}" +
+    ".dungeon-controls165{flex:none;position:sticky;bottom:0;z-index:20;" +
+    "display:flex;align-items:center;gap:8px;padding:6px 8px " +
+    "calc(6px + env(safe-area-inset-bottom));" +
+    "background:rgba(13,19,38,.97);border-top:2px solid rgba(255,203,5,.35)}" +
+    ".dungeon-controls165 .dpad{margin:0;flex:none;" +
+    "grid-template-columns:repeat(3,52px);gap:4px}" +
+    ".dungeon-controls165 .dpad button{padding:10px 0;font-size:18px;" +
+    "min-height:46px}" +
+    ".dungeon-side165{flex:1 1 auto;display:grid;" +
+    "grid-template-columns:1fr 1fr;gap:5px;min-width:0}" +
+    ".dungeon-side165 button{min-height:44px;padding:6px 3px;" +
+    "font-size:12.5px;overflow-wrap:break-word}" +
+    "@media(max-height:620px){.dungeon-info165{max-height:14dvh}" +
+    ".dungeon-map165 #map{width:min(100%,calc((100dvh - 245px)*var(--map-ratio165,1.45)))}" +
+    ".dungeon-controls165 .dpad{grid-template-columns:repeat(3,46px)}" +
+    ".dungeon-controls165 .dpad button{min-height:40px;padding:7px 0}" +
+    ".dungeon-side165 button{min-height:38px}}" +
+    "@media(max-width:340px){.dungeon-controls165{gap:5px;padding:5px}" +
+    ".dungeon-controls165 .dpad{grid-template-columns:repeat(3,44px)}" +
+    ".dungeon-side165 button{font-size:11.5px}}";
+    document.head.appendChild(st);
+  }catch(e){}
+})();
+
+// ---------- stato co-op ----------
+let coopInviteShown165 = {};
+function coopState165(){
+  const cfg = cfg140();
+  return cfg.coop165 || (cfg.lastState && cfg.lastState.coop165) || null;
+}
+function coopGroup165(){
+  const c = coopState165();
+  return c && c.group ? c.group : null;
+}
+function coopPartnerIds165(){
+  const g = coopGroup165(), me = cfg140().slotId;
+  return g ? g.members.map(m => m.slotId).filter(id => id !== me) : [];
+}
+function isCoopPartner165(slotId){
+  return coopPartnerIds165().includes(slotId);
+}
+function captureCoop165(out){
+  try{
+    const c = out && (out.coop165 ||
+      (out.state && out.state.coop165));
+    if(c) patchCfg140({ coop165: c });
+  }catch(e){}
+  return out;
+}
+const _fetch165 = fetch140;
+fetch140 = async function(path, body){
+  return captureCoop165(await _fetch165(path, body));
+};
+function coopHelpOn165(){
+  return !G || G.coopHelp165 !== false;
+}
+function toggleCoopHelp165(){
+  if(!G) return;
+  G.coopHelp165 = !coopHelpOn165();
+  saveGame(true);
+  toast(G.coopHelp165
+    ? "🤝 Aiuto compagno in battaglia: ATTIVO (se è vicino)."
+    : "🤝 Aiuto compagno in battaglia: disattivato.");
+  renderPreserving140();
+  presencePoll159(true);
+}
+async function coopAction165(body){
+  try{
+    const out = await fetch140("/wars/" + cfg140().warId + "/coop", body);
+    captureCoop165(out);
+    if(out.state) patchCfg140({ lastState: out.state,
+      presence140: out.state.players || cfg140().presence140 });
+    return out;
+  }catch(e){
+    toast("🤝 Comunella: " + e.message);
+    return null;
+  }
+}
+async function inviteCoop165(targetSlotId){
+  const out = await coopAction165(
+    { action: "invite", targetSlotId: targetSlotId });
+  if(out) toast("🤝 Invito comunella inviato: il tuo alleato " +
+    "deve accettare.");
+  renderPreserving140();
+  return out;
+}
+async function respondCoop165(inviteId, accept){
+  closeModal();
+  const out = await coopAction165(
+    { action: "respond", inviteId: inviteId, accept: !!accept });
+  if(out) toast(accept
+    ? "🤝 Comunella formata! Stessa stanza, fog condivisa, " +
+      "chat gruppo e aiuto in battaglia."
+    : "🤝 Invito comunella rifiutato.");
+  if(out && accept) sync140({ forceGhosts: true });
+  renderPreserving140();
+  return out;
+}
+async function leaveCoop165(){
+  if(!confirm("Sciogliere la comunella? Fog condivisa, chat " +
+      "gruppo e aiuto in battaglia finiscono subito.")) return;
+  const out = await coopAction165({ action: "leave" });
+  if(out) toast("🤝 Comunella sciolta.");
+  renderPreserving140();
+}
+function checkCoopInvites165(){
+  if(!isOnline140() || !G || B || modalOpen140()) return;
+  const c = coopState165();
+  if(!c) return;
+  for(const inv of (c.invites || [])){
+    if(inv.status !== "pending" || inv.to !== cfg140().slotId)
+      continue;
+    if(coopInviteShown165[inv.id]) continue;
+    coopInviteShown165[inv.id] = true;
+    showModal('<div class="center"><div style="font-size:52px">🤝</div>' +
+      "<h2>Invito comunella</h2><p><b>" + esc(inv.fromName || "") +
+      "</b> vuole esplorare il dungeon insieme a te: stessa stanza, " +
+      "spawn vicini, mappa condivisa, chat gruppo e aiuto nelle " +
+      "battaglie quando siete vicini.</p>" +
+      '<button class="btn-acc" style="width:100%;padding:16px" ' +
+      "onclick=\"respondCoop165('" + inv.id + "',true)\">" +
+      "✅ Accetta la comunella</button>" +
+      '<button class="btn-red" style="width:100%;padding:12px;' +
+      'margin-top:8px" onclick="respondCoop165(\'' + inv.id +
+      "',false)\">❌ Rifiuta</button></div>");
+    return;
+  }
+}
+function coopCard165(){
+  if(!isOnline140() || !G) return "";
+  const cfg = cfg140(), st = cfg.lastState || {};
+  const group = coopGroup165();
+  let html = '<div class="card" style="padding:8px 10px">' +
+    "<b>🤝 Comunella co-op</b> ";
+  if(group){
+    html += "con " + group.members
+      .filter(m => m.slotId !== cfg.slotId)
+      .map(m => "<b>" + esc(m.name) + "</b> (" +
+        esc(m.faction || "") + (m.online ? " 🟢" : " ⚪") + ")")
+      .join(", ") +
+      '<br><span class="small mut">Stessa stanza · fog condivisa · ' +
+      "marker prioritario · chat gruppo</span>" +
+      '<div class="row" style="margin-top:5px">' +
+      '<button onclick="setChatChannel140(\'gruppo\');go(\'chat140\')">' +
+      "💬 Chat gruppo" + chatBadge140() + "</button>" +
+      '<button onclick="toggleCoopHelp165()">' +
+      (coopHelpOn165() ? "⚔️ Aiuto battaglia: ON"
+        : "⚔️ Aiuto battaglia: OFF") + "</button>" +
+      '<button class="btn-ghost" onclick="leaveCoop165()">' +
+      "🚪 Sciogli</button></div>";
+  } else {
+    const allies = (st.players || cfg.presence140 || [])
+      .filter(p => p.slotId !== cfg.slotId &&
+        p.alliance === G.alliance);
+    html += '<span class="small mut">invita un alleato a esplorare ' +
+      "insieme: stessa stanza, mappa condivisa, aiuto in battaglia.</span>";
+    if(allies.length)
+      html += '<div class="row" style="margin-top:5px">' +
+        allies.map(p =>
+          '<button onclick="inviteCoop165(\'' + p.slotId + '\')">' +
+          "🤝 Invita " + esc(p.name) + " (" + esc(p.faction || "") +
+          ")</button>").join("") + "</div>";
+    else html += '<br><span class="small mut">Nessun alleato umano ' +
+      "in questa guerra per ora.</span>";
+  }
+  const pending = ((coopState165() || {}).invites || [])
+    .filter(i => i.status === "pending" && i.from === cfg.slotId);
+  if(pending.length)
+    html += '<br><span class="small">⏳ Invito in attesa: ' +
+      pending.map(i => esc(i.toName || "")).join(", ") + "</span>";
+  return html + "</div>";
+}
+
+// ---------- presenza: fog condivisa + aiuto ----------
+const _presence165 = presence140;
+presence140 = function(){
+  const p = _presence165();
+  if(p.dungeon && X){
+    p.dungeon.help165 = coopHelpOn165();
+    if(coopGroup165()){
+      const cells = [];
+      const fl = X.floors && X.floors[X.floor || 0];
+      const rev = (fl && fl.revealed) || X.revealed || [];
+      for(let y = 0; y < rev.length; y++)
+        for(let x = 0; x < (rev[y] || []).length; x++)
+          if(rev[y][x]) cells.push(x + "," + y);
+      p.dungeon.fog165 = { day: X.day || G.day,
+        floor: X.floor || 0, cells: cells.slice(0, 500) };
+    }
+  }
+  return p;
+};
+function applyPartnerFog165(){
+  const c = coopState165();
+  if(!c || !c.partnerFog || !X || !G) return 0;
+  let added = 0;
+  for(const fog of Object.values(c.partnerFog)){
+    if(!fog || fog.day !== (X.day || G.day)) continue;
+    const fl = X.floors && X.floors[fog.floor];
+    if(!fl || !fl.revealed) continue;
+    for(const cell of (fog.cells || [])){
+      const parts = String(cell).split(",");
+      const x = Number(parts[0]), y = Number(parts[1]);
+      if(fl.revealed[y] && fl.revealed[y][x] === false){
+        fl.revealed[y][x] = true; added++;
+      }
+    }
+    if((X.floor || 0) === fog.floor && fl.revealed)
+      X.revealed = fl.revealed;
+  }
+  if(added) saveGame(true);
+  return added;
+}
+const _applyServerState165 = applyServerState140;
+applyServerState140 = function(state){
+  captureCoop165({ state: state });
+  const r = _applyServerState165(state);
+  applyPartnerFog165();
+  checkCoopInvites165();
+  return r;
+};
+const _mergePresence165 = mergePresence159;
+mergePresence159 = function(players){
+  const changed = _mergePresence165(players);
+  const fogAdded = applyPartnerFog165();
+  checkCoopInvites165();
+  return changed || fogAdded > 0;
+};
+// Marker/bussola: compagno sempre primo.
+const _dungeonPlayers165 = dungeonPlayers140;
+dungeonPlayers140 = function(players){
+  return _dungeonPlayers165(players).slice().sort((a, b) =>
+    (isCoopPartner165(b.slotId) || b.coop165 ? 1 : 0) -
+    (isCoopPartner165(a.slotId) || a.coop165 ? 1 : 0));
+};
+
+// ---------- spawn vicini per la comunella ----------
+const _spawnCell165 = spawnCell155;
+spawnCell155 = function(){
+  const group = coopGroup165();
+  if(!group || !X || !G) return _spawnCell165();
+  // Compagno già dentro: spawna entro 2 caselle da lui.
+  const partner = (cfg140().presence140 || []).find(p =>
+    isCoopPartner165(p.slotId) && p.presence && p.presence.dungeon &&
+    p.presence.dungeon.day === G.day &&
+    (p.presence.dungeon.floor || 0) === 0);
+  const free = (x, y) => x > 0 && y > 0 && x < X.W - 1 &&
+    y < X.H - 1 && X.grid[y] && X.grid[y][x] &&
+    X.grid[y][x].t === "floor";
+  if(partner){
+    const d = partner.presence.dungeon;
+    const spots = [];
+    for(let y = d.y - 2; y <= d.y + 2; y++)
+      for(let x = d.x - 2; x <= d.x + 2; x++)
+        if(free(x, y) && !(x === d.x && y === d.y))
+          spots.push({ x: x, y: y,
+            dist: Math.abs(x - d.x) + Math.abs(y - d.y) });
+    spots.sort((a, b) => a.dist - b.dist);
+    if(spots.length) return { x: spots[0].x, y: spots[0].y,
+      rank: 0, coop165: true };
+  }
+  // Nessuno dentro: ancora comune dal gruppo+giorno, entrambi
+  // spawneranno intorno allo stesso punto.
+  let hash = 0;
+  const seedStr = group.id + "-" + G.day;
+  for(let i = 0; i < seedStr.length; i++)
+    hash = ((hash * 31) + seedStr.charCodeAt(i)) >>> 0;
+  const cells = [];
+  for(let y = 1; y < X.H - 1; y++)
+    for(let x = 1; x < X.W - 1; x++)
+      if(free(x, y) && Math.abs(x - 1) + Math.abs(y - 1) >= 3)
+        cells.push({ x: x, y: y });
+  if(!cells.length) return _spawnCell165();
+  const anchor = cells[hash % cells.length];
+  const near = cells.filter(c =>
+    Math.abs(c.x - anchor.x) + Math.abs(c.y - anchor.y) <= 2)
+    .sort((a, b) =>
+      (Math.abs(a.x - anchor.x) + Math.abs(a.y - anchor.y)) -
+      (Math.abs(b.x - anchor.x) + Math.abs(b.y - anchor.y)));
+  // Chi entra secondo evita la casella dell'ancora se libera scelta:
+  // posizioni distinte ma vicine (offset per slot).
+  const memberIdx = group.members
+    .findIndex(m => m.slotId === cfg140().slotId);
+  const idx = Math.max(0, memberIdx) %
+    Math.max(1, Math.min(4, near.length));
+  const c = near[idx] || anchor;
+  return { x: c.x, y: c.y, rank: 0, coop165: true };
+};
+
+// ---------- aiuto in battaglia del compagno vicino ----------
+function coopBattlePartner165(){
+  if(!isOnline140() || !G || !X || !coopGroup165()) return null;
+  if(!coopHelpOn165()) return null;
+  const here = dungeonPlayers140(cfg140().presence140 || []);
+  for(const p of here){
+    if(!isCoopPartner165(p.slotId) && !p.coop165) continue;
+    const d = p.presence.dungeon;
+    if(d.help165 === false) continue;
+    const dist = Math.abs(d.x - X.px) + Math.abs(d.y - X.py);
+    if(dist > 3) continue;
+    const ghost = (cfg140().ghosts || [])
+      .find(g => g.slotId === p.slotId);
+    if(ghost && ghost.team && ghost.team.length)
+      return { player: p, ghost: ghost, dist: dist };
+  }
+  return null;
+}
+function maybeCoopBattle165(){
+  if(!B || B.over || B.pvp140 || B.coop165) return false;
+  if(!["wild", "trainer", "boss"].includes(B.kind)) return false;
+  if(B.double && B.allies.length >= 2) return false;
+  const found = coopBattlePartner165();
+  if(!found) return false;
+  const entries = found.ghost.team
+    .filter(e => !e.full || e.full.hp > 0);
+  if(!entries.length) return false;
+  const allyMon = cloneTeamEntry140(entries[0]);
+  if(allyMon.hp <= 0) allyMon.hp = Math.max(1,
+    Math.floor(statsOf(allyMon)[0] / 2));
+  B.double = true;
+  B.allies.push(combatant(allyMon, "ally", false));
+  B.allyName = "🤝 " + found.player.name;
+  B.coop165 = { partnerSlotId: found.player.slotId,
+    partnerName: found.player.name,
+    battleKey: "b" + Date.now() + "-" +
+      Math.random().toString(36).slice(2, 8),
+    rewarded: false };
+  // Secondo avversario: niente 2 contro 1 gratis.
+  if(B.bench && B.bench.length)
+    B.foes.push(combatant(B.bench.shift(), "foe", false));
+  else if(B.kind === "wild"){
+    const foe0 = B.foes[0].mon;
+    const extra = createMon(foe0.sp,
+      clamp(foe0.level + ri(-1, 1), 2, 88),
+      { alpha: Math.random() < 0.02 });
+    B.foes.push(combatant(extra, "foe", false));
+    B.log.push("Un secondo " + monName(extra) + " selvatico " +
+      "si unisce allo scontro!");
+  } else {
+    const extra = enemyTeamFor(B.faction || G.factionType, 1, 1)[0];
+    B.foes.push(combatant(extra, "foe", false));
+  }
+  applyEntryAbilities(B.allies[B.allies.length - 1]);
+  applyEntryAbilities(B.foes[B.foes.length - 1]);
+  B.log.push("🤝 Il tuo compagno di comunella " +
+    found.player.name + " è vicino e combatte con te: manda " +
+    monName(allyMon) + "! Battaglia doppia co-op.");
+  return true;
+}
+for(const fnName165 of ["startWildBattle", "startTrainerBattle",
+    "startNpcBattle112", "fight153", "startWildSpecies153"]){
+  if(typeof window[fnName165] === "function"){
+    const orig165 = window[fnName165];
+    window[fnName165] = function(){
+      const r = orig165.apply(this, arguments);
+      if(B && !B.over) maybeCoopBattle165();
+      return r;
+    };
+  }
+}
+// Ricompensa: bottino/EXP restano di chi ha iniziato (niente
+// duplicazioni farmabili); il compagno riceve +5 pt aiuto dal
+// server, una volta per battaglia, cap giornaliero.
+const _winBattle165 = winBattle;
+winBattle = function(){
+  const coop = B && B.coop165;
+  _winBattle165();
+  if(coop && !coop.rewarded){
+    coop.rewarded = true;
+    B.log.push("🤝 Vittoria co-op con " + coop.partnerName +
+      ": bottino ed EXP a te, +5 pt aiuto al compagno.");
+    coopAction165({ action: "help-reward",
+      partnerSlotId: coop.partnerSlotId,
+      battleKey: coop.battleKey });
+  }
+};
+
+// ---------- chat gruppo ----------
+const _chatLabel165 = chatChannelLabel140;
+chatChannelLabel140 = function(ch){
+  return ch === "gruppo" ? "🤝 Gruppo" : _chatLabel165(ch);
+};
+const _viewChat165 = viewChat140;
+viewChat140 = function(){
+  let html = _viewChat165();
+  if(coopGroup165() && !html.includes("setChatChannel140('gruppo')")){
+    html = html.replace('<div class="row" style="gap:6px;flex-wrap:wrap">',
+      '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+      '<button class="' +
+      (chatChannel140 === "gruppo" ? "btn-acc" : "") +
+      '" onclick="setChatChannel140(\'gruppo\')">🤝 Gruppo' +
+      (unread140("gruppo") ? " (" + unread140("gruppo") + ")" : "") +
+      "</button>");
+  }
+  return html;
+};
+// Hub online: card comunella.
+const _viewOnlineHub165 = viewOnlineHub140;
+viewOnlineHub140 = function(){
+  let html = _viewOnlineHub165();
+  const anchor = "<h3>👥 Giocatori</h3>";
+  if(html.includes(anchor))
+    html = html.replace(anchor, coopCard165() + anchor);
+  else html += coopCard165();
+  return html;
+};
+
+// ---------- layout dungeon in primo piano ----------
+function extractMap165(html){
+  const start = html.indexOf('<div id="map"');
+  if(start < 0) return null;
+  let depth = 0, i = start;
+  while(i < html.length){
+    const open = html.indexOf("<div", i);
+    const close = html.indexOf("</div>", i);
+    if(close < 0) return null;
+    if(open >= 0 && open < close){ depth++; i = open + 4; }
+    else {
+      depth--; i = close + 6;
+      if(depth === 0)
+        return { map: html.slice(start, i),
+          rest: html.slice(0, start) + html.slice(i) };
+    }
+  }
+  return null;
+}
+function extractBlock165(html, marker){
+  const start = html.indexOf(marker);
+  if(start < 0) return { block: "", rest: html };
+  let depth = 0, i = start;
+  while(i < html.length){
+    const open = html.indexOf("<div", i);
+    const close = html.indexOf("</div>", i);
+    if(close < 0) break;
+    if(open >= 0 && open < close){ depth++; i = open + 4; }
+    else {
+      depth--; i = close + 6;
+      if(depth === 0)
+        return { block: html.slice(start, i),
+          rest: html.slice(0, start) + html.slice(i) };
+    }
+  }
+  return { block: "", rest: html };
+}
+const _viewExplore165 = viewExplore;
+viewExplore = function(){
+  const raw = _viewExplore165();
+  if(!X || !G) return raw;
+  const found = extractMap165(raw);
+  if(!found) return raw;
+  let rest = found.rest;
+  const dpad = extractBlock165(rest, '<div class="dpad">');
+  rest = dpad.rest;
+  const th = DUNGEON_THEMES[X.themeType] || {};
+  const range = wildLevelRange(G.day);
+  const rem = isOnline140() ? timerRemaining140() : null;
+  const room = isOnline140() ? dungeonRoomInfo162() : null;
+  const ratio = (X.W / Math.max(1, X.H)).toFixed(3);
+  const mapHtml = found.map.replace('<div id="map"',
+    '<div id="map" style="--map-ratio165:' + ratio + '"');
+  // Azioni contestuali (scale/mercante) restano sotto la mappa.
+  const actions = [];
+  for(const fn of ["useStairs112(1)", "useStairs112(-1)",
+      "merchantEvent()"]){
+    const re = new RegExp('<div class="row"[^>]*>(?:(?!</div>)[\\s\\S])*?' +
+      fn.replace(/[()]/g, "\\$&") + '(?:(?!</div>)[\\s\\S])*?</div>');
+    const m = rest.match(re);
+    if(m){ actions.push(m[0]); rest = rest.replace(m[0], ""); }
+  }
+  // Info compatte sotto: tutto il resto (banner, tema, log,
+  // legenda, comunella) in un pannello scorrevole interno.
+  const info = rest
+    .replace(/<h1>[\s\S]*?<\/h1>/, "")
+    .replace(/<nav class="h114-nav">[\s\S]*?<\/nav>/, "")
+    .replace(/<div class="row" style="justify-content:center">\s*<button class="btn-red" onclick="retreatExploration\(\)">[\s\S]*?<\/div>/, "");
+  const side = '<div class="dungeon-side165">' +
+    '<button onclick="go(\'squadra\')">🎒 Squadra</button>' +
+    '<button onclick="go(\'inventario\')">🧰 Zaino</button>' +
+    (isOnline140()
+      ? '<button onclick="go(\'chat140\')">💬 Chat' +
+        chatBadge140() + "</button>"
+      : '<button onclick="legend153()">🗺️ Legenda</button>') +
+    '<button class="btn-red" onclick="retreatExploration()">' +
+    "🏳️ Ritirati</button></div>";
+  return '<section class="dungeon165">' +
+    '<div class="dungeon-head165"><span class="dh-title165">' +
+    (th.icona || "🗺️") + " " + esc(th.nome || "Dungeon") +
+    " · Piano " + ((X.floor || 0) + 1) + "/" +
+    ((X.floors && X.floors.length) || 1) + "</span>" +
+    '<span class="dh-sub165">Giorno ' + G.day + " · " +
+    exploredPct112() + "% · Lv." + range[0] + "-" + range[1] +
+    (rem !== null ? " · ⏱️ " + fmtClock140(rem) : "") +
+    (room ? " · Stanza " + room.room : "") + "</span></div>" +
+    '<div class="dungeon-map165">' + mapHtml + "</div>" +
+    '<div class="dungeon-info165">' + actions.join("") +
+    (isOnline140() ? coopCard165() : "") + info + "</div>" +
+    '<div class="dungeon-controls165">' +
+    (dpad.block || "") + side + "</div></section>";
+};
+// Niente scroll di pagina in esplorazione: body bloccato, mappa
+// sempre in primo piano dopo ogni azione/render/sync.
+const _render165 = render;
+render = function(){
+  const r = _render165.apply(this, arguments);
+  try{
+    if(document.body && document.body.classList)
+      document.body.classList.toggle("dungeon-mode165",
+        screen === "esplora" && !!X && !B);
+    if(screen === "esplora" && window.scrollTo)
+      window.scrollTo(0, 0);
+  }catch(e){}
+  return r;
+};
+const PATCH_V165_DONE = true;
+
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
