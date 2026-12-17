@@ -27289,7 +27289,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.67";
+const APP_VERSION_155 = "1.68";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -29609,6 +29609,31 @@ viewExplore=function(){
   (full?'🔍 Zoom':'🗺️ Intera')+'</button>'+
   '<div class="dungeon-actions167">'+actions.join("")+'</div></div>'+
   controls.block+'</section>';
+};
+
+// PATCH_V168 — zoom dungeon intermedio: tile 48-56px su telefono,
+// più contesto intorno al giocatore, niente caselle giganti v1.67.
+const PATCH_V168 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.textContent=
+ ".dungeon-map167 #map{width:calc(var(--cols167,16)*clamp(48px,13.5vw,56px))}"+
+ ".dungeon-map167 #map .tile{font-size:clamp(20px,6vw,28px)}"+
+ "@media(max-height:620px){.dungeon-map167 #map{width:calc(var(--cols167,16)*clamp(48px,13.5vw,56px))}}";
+ document.head.appendChild(st);}catch(e){}})();
+const _viewExplore168=viewExplore;
+viewExplore=function(){
+ const raw=_viewExplore168(); if(!X||!G||G.dungeonFull167)return raw;
+ const vw=(typeof window!=="undefined"&&window.innerWidth)||390;
+ const vh=(typeof window!=="undefined"&&window.innerHeight)||844;
+ const tile=Math.max(48,Math.min(56,vw*0.135));
+ const visCols=vw/tile, visRows=Math.max(1,(vh-238)/tile);
+ const clampCam=(pos,total,vis)=>vis>=total?total/2:
+   Math.max(vis/2,Math.min(total-vis/2,pos+.5));
+ const camx=clampCam(X.px,X.W,visCols);
+ const camy=clampCam(X.py,X.H,visRows);
+ return raw.replace(/--camx167:[^;]+;/,'--camx167:'+camx+';')
+           .replace(/--camy167:[^;]+;/,'--camy167:'+camy+';');
 };
 
 
