@@ -360,3 +360,10 @@ prima lettura (account vecchi, impostazioni di default).
 - Rimossi le schede/descrizioni "Regole v1.12/v1.13..." da Guerra e Statistiche e dall'UI giocatore.
 - Mercato Pokémon riprogettato come bacheca annunci incerta: online annunci reali dei giocatori (catture non utili alla loro fazione, prezzo scelto con consiglio, scadenza 2 giorni con reso, acquisto atomico/idempotente, denaro al venditore da riscuotere con claim+ack, niente leggendari) più annunci NPC simulati come offline (mercato misto).
 - Offline annunci NPC: un po' di tutto con progressione (rarità/livello/BST per giorno, Paradosso dal giorno 21), stock 0-5 non garantito, specie del tuo tipo non assicurate, prezzi dinamici. Catturare resta certo e premiato (punti, Pokédex, fiducia, IV); comprare non dà punti/fiducia/Pokédex catturato.
+
+## Novità v1.74
+
+- IV e nature casuali canonici: rimossi bonus cattura (2 IV a 25-31 e 50% natura adatta), anche per cromatici e mercato; eccezione Alfa dichiarata (3 IV elevati, natura da ruolo). Punti/Pokédex/fiducia cattura invariati.
+- Capsula Abilità rara e canonica: scambia solo le due abilità regolari, mai da/verso la nascosta, non consumata se regolare unica/nascosta; anteprima in Zaino e pulsante nel dettaglio squadra/Box. Trovata resta Capsula il 35% delle volte, max 3 trovate per guerra; mercante errante esclusivo dal giorno 12.
+- Rimossa l'informativa lunga dal Mercato Pokémon.
+- Torneo dei Campioni giorno 30 scrollabile: classi blocco scroll rimosse, touch pan-y, modale attesa stale chiusa, posizione preservata nei sync, pulsante partita sticky.
