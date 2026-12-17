@@ -354,3 +354,9 @@ prima lettura (account vecchi, impostazioni di default).
 - Negozio: EsploraKit compatto con tabella livelli espandibile; Condividi Esperienza in una sola scheda acquistabile.
 - Mercato ridimensionato: max 2 offerte/giorno, solo forme base Comuni/Non comuni ordinarie (IV 5-18, natura neutra, abilità base), prezzo 3,2x valore + tassa comodità; niente rari/epici/Alfa/cromatici/Paradosso/ristretti. Comprare non dà punti, fiducia o Pokédex catturato.
 - Cattura premiata: punti esistenti con tetto 35/giorno, Pokédex catturato vero, fiducia capo max +2/giorno e +12/guerra, 2 IV a 25-31 e 50% natura adatta al ruolo.
+
+## Novità v1.73
+
+- Rimossi le schede/descrizioni "Regole v1.12/v1.13..." da Guerra e Statistiche e dall'UI giocatore.
+- Mercato Pokémon riprogettato come bacheca annunci incerta: online annunci reali dei giocatori (catture non utili alla loro fazione, prezzo scelto con consiglio, scadenza 2 giorni con reso, acquisto atomico/idempotente, denaro al venditore da riscuotere con claim+ack, niente leggendari) più annunci NPC simulati come offline (mercato misto).
+- Offline annunci NPC: un po' di tutto con progressione (rarità/livello/BST per giorno, Paradosso dal giorno 21), stock 0-5 non garantito, specie del tuo tipo non assicurate, prezzi dinamici. Catturare resta certo e premiato (punti, Pokédex, fiducia, IV); comprare non dà punti/fiducia/Pokédex catturato.

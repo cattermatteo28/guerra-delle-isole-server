@@ -26,7 +26,7 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.72";
+const VERSION = "1.73";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
@@ -223,6 +223,7 @@ function ensureWar(war){
   ensureDungeonRooms162(war);
   if(!war.chat || typeof war.chat !== "object") war.chat = {};
   ensureCoop165(war);
+  ensureMarket173(war);
   if(!war.pvp || typeof war.pvp !== "object") war.pvp = {};
   if(!Array.isArray(war.pvp.challenges)) war.pvp.challenges = [];
   if(!Array.isArray(war.pvp.battles)) war.pvp.battles = [];
@@ -1157,6 +1158,56 @@ function readBody(req){
 }
 const validNickPin = (nick, pin) => nick.length >= 2 && pin.length >= 4;
 
+
+// ---------- v1.73 Mercato Pokemon: annunci reali giocatori ----------
+// Vendita catture non utili alla fazione, prezzo scelto, scadenza
+// 2 giorni con reso, acquisto atomico/idempotente, denaro al
+// venditore come credito da riscuotere (claim+ack, anti-doppione),
+// niente leggendari/mitici/Ultracreature. Gli annunci NPC online
+// sono simulati dal client come offline (mercato misto incerto).
+const RESTRICTED_DEX173=new Set([144,145,146,150,151,243,244,245,249,
+  250,251,377,378,379,380,381,382,383,384,385,386,480,481,482,483,484,
+  485,486,487,488,489,490,491,492,493,494,638,639,640,641,642,643,644,
+  645,646,647,648,649,716,717,718,719,720,721,772,773,785,786,787,788,
+  789,790,791,792,793,794,795,796,797,798,799,800,801,802,803,804,805,
+  806,807,808,809,888,889,890,891,892,893,894,895,896,897,898,905,1001,
+  1002,1003,1004,1007,1008,1014,1015,1016,1017,1024,1025]);
+function ensureMarket173(war){
+  if(!war.market173||typeof war.market173!=="object")
+    war.market173={listings:[],credits:[],returns:[],tx:{}};
+  const m=war.market173;
+  if(!Array.isArray(m.listings)) m.listings=[];
+  if(!Array.isArray(m.credits)) m.credits=[];
+  if(!Array.isArray(m.returns)) m.returns=[];
+  if(!m.tx||typeof m.tx!=="object") m.tx={};
+  return m;
+}
+function expireMarket173(war){
+  const m=ensureMarket173(war); let changed=false;
+  for(const l of m.listings){
+    if(l.status==="active"&&war.day>l.expiresDay){
+      l.status="expired"; changed=true;
+      m.returns.push({id:"ret173-"+l.id,slotId:l.sellerSlotId,
+        mon:l.mon,listingId:l.id,reason:"scaduto"});
+    }
+  }
+  if(changed) saveDb();
+  return m;
+}
+function marketView173(war,slotId){
+  const m=expireMarket173(war);
+  const pub=l=>({id:l.id,sellerName:l.sellerName,
+    sellerFaction:l.sellerFaction,
+    sellerAlliance:allianceOf(war,l.sellerFaction),
+    mon:l.mon,price:l.price,suggested:l.suggested,
+    createdDay:l.createdDay,expiresDay:l.expiresDay});
+  return {listings:m.listings.filter(l=>l.status==="active").map(pub),
+    mine:m.listings.filter(l=>l.status==="active"&&
+      l.sellerSlotId===slotId).map(pub),
+    pendingCredits:m.credits.filter(c=>c.slotId===slotId&&!c.acked),
+    pendingReturns:m.returns.filter(r=>r.slotId===slotId&&!r.acked)};
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const parts = url.pathname.split("/").filter(Boolean);
@@ -1401,6 +1452,93 @@ const server = http.createServer(async (req, res) => {
           state: publicState(war, mySlot.id) });
       }
 
+
+
+      // POST /wars/:id/market — v1.73 annunci reali giocatori.
+      if(parts[2] === "market" && req.method === "POST"){
+        const b = await readBody(req);
+        const m = expireMarket173(war);
+        const action = String(b.action || "view");
+        if(action === "view")
+          return send(res, 200, Object.assign({ok:true},
+            marketView173(war, mySlot.id)));
+        if(action === "list"){
+          const mon = b.mon, price = Math.round(Number(b.price)||0);
+          if(!mon || typeof mon!=="object" || !mon.uid ||
+             JSON.stringify(mon).length>30000)
+            return send(res,400,{error:"pokemon-non-valido"});
+          const dex = Number(mon.marketDex173||mon.sp);
+          if(!Number.isInteger(dex)||dex<1||dex>1025)
+            return send(res,400,{error:"specie-non-valida"});
+          if(RESTRICTED_DEX173.has(dex))
+            return send(res,403,{error:"leggendari-non-vendibili"});
+          if(!(price>=100&&price<=999999))
+            return send(res,400,{error:"prezzo"});
+          const dup=m.listings.find(l=>l.mon&&l.mon.uid===mon.uid&&
+            (l.status==="active"||l.status==="sold"));
+          if(dup){
+            if(dup.sellerSlotId===mySlot.id&&dup.status==="active")
+              return send(res,200,{ok:true,listingId:dup.id,
+                idempotent:true});
+            return send(res,409,{error:"gia-in-vendita-o-venduto"});
+          }
+          if(m.listings.filter(l=>l.status==="active"&&
+             l.sellerSlotId===mySlot.id).length>=6)
+            return send(res,409,{error:"max-6-annunci"});
+          const listing={id:"m173-"+rnd(10),sellerSlotId:mySlot.id,
+            sellerName:mySlot.name,sellerFaction:mySlot.faction,
+            mon:clone(mon),price:price,
+            suggested:Math.round(Number(b.suggested)||price),
+            createdDay:war.day,expiresDay:war.day+2,status:"active"};
+          m.listings.push(listing); saveDb();
+          return send(res,201,{ok:true,listingId:listing.id,
+            expiresDay:listing.expiresDay});
+        }
+        if(action === "buy"){
+          const txId=String(b.txId||"");
+          if(txId&&m.tx[txId]&&m.tx[txId].buyerSlotId===mySlot.id)
+            return send(res,200,Object.assign({ok:true,
+              idempotent:true},clone(m.tx[txId].result)));
+          const l=m.listings.find(x=>x.id===String(b.listingId||""));
+          if(!l||l.status!=="active")
+            return send(res,409,{error:"annuncio-non-disponibile"});
+          if(l.sellerSlotId===mySlot.id)
+            return send(res,409,{error:"tuo-annuncio"});
+          l.status="sold"; l.buyerSlotId=mySlot.id; l.soldDay=war.day;
+          m.credits.push({id:"cred173-"+l.id,slotId:l.sellerSlotId,
+            amount:l.price,listingId:l.id,buyerName:mySlot.name});
+          const result={mon:clone(l.mon),price:l.price,
+            sellerName:l.sellerName,listingId:l.id};
+          if(txId) m.tx[txId]={buyerSlotId:mySlot.id,result:clone(result)};
+          saveDb();
+          return send(res,200,Object.assign({ok:true},result));
+        }
+        if(action === "cancel"){
+          const l=m.listings.find(x=>x.id===String(b.listingId||""));
+          if(!l||l.sellerSlotId!==mySlot.id)
+            return send(res,404,{error:"annuncio"});
+          if(l.status==="sold")
+            return send(res,409,{error:"gia-venduto"});
+          if(l.status==="active"){ l.status="cancelled"; saveDb(); }
+          return send(res,200,{ok:true,mon:clone(l.mon),
+            idempotent:l.status!=="cancelled"});
+        }
+        if(action === "claim"){
+          return send(res,200,{ok:true,
+            credits:m.credits.filter(c=>c.slotId===mySlot.id&&!c.acked),
+            returns:m.returns.filter(r=>r.slotId===mySlot.id&&!r.acked)});
+        }
+        if(action === "ack"){
+          const ids=new Set((b.ids||[]).map(String));
+          for(const c of m.credits)
+            if(c.slotId===mySlot.id&&ids.has(c.id)) c.acked=true;
+          for(const r of m.returns)
+            if(r.slotId===mySlot.id&&ids.has(r.id)) r.acked=true;
+          saveDb();
+          return send(res,200,{ok:true});
+        }
+        return send(res,400,{error:"azione-mercato"});
+      }
 
       // POST /wars/:id/coop — comunella alleati v1.65.
       if(parts[2] === "coop" && req.method === "POST"){
