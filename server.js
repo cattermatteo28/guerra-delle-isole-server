@@ -26,14 +26,14 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.58";
+const VERSION = "1.59";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
 const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
 const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
 const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
-  "Download aggiornamento nativo con percentuale e installazione in-app.";
+  "Segnalino amico in tempo reale in dungeon, presidio uscita singolo e difficolta per giornata.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
@@ -707,12 +707,13 @@ function myPvp(war, slotId){
 
 // ---------- HTTP ----------
 const buckets = new Map();
-function rateLimited(ip){
+function rateLimited(ip, bucket, limit){
   const now = Date.now();
-  const b = buckets.get(ip) || [];
+  const key = ip + "|" + (bucket || "std");
+  const b = buckets.get(key) || [];
   const recent = b.filter(t => now - t < 60000);
-  recent.push(now); buckets.set(ip, recent);
-  return recent.length > 120;
+  recent.push(now); buckets.set(key, recent);
+  return recent.length > (limit || 120);
 }
 function send(res, code, obj){
   const body = JSON.stringify(obj);
@@ -740,7 +741,13 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const parts = url.pathname.split("/").filter(Boolean);
   if(req.method === "OPTIONS") return send(res, 204, {});
-  if(rateLimited(req.socket.remoteAddress || "?"))
+  // v1.59: presenza realtime (poll 1s) in bucket separato piu'
+  // ampio, cosi' non consuma il budget delle altre richieste.
+  const isPresence159 = req.method === "POST" &&
+    /^\/wars\/[^/]+\/presence$/.test(url.pathname);
+  if(rateLimited(req.socket.remoteAddress || "?",
+       isPresence159 ? "presence" : "std",
+       isPresence159 ? 600 : 120))
     return send(res, 429, { error: "rate-limit" });
   try {
     catchUpDays();
@@ -890,6 +897,54 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { settings: clone(war.settings),
           pendingSettings: clone(war.pendingSettings),
           state: publicState(war, me.slotId) });
+      }
+
+// POST /wars/:id/presence {presence} — v1.59 leggero:
+      // aggiorna solo la posizione in memoria (niente saveDb a
+      // ogni poll) e restituisce solo i giocatori nel campo
+      // visivo/cap dungeon (1 alleato + 2 nemici). La sync
+      // completa resta il canale per chat/punti/giorno.
+      if(req.method === "POST" && parts[2] === "presence"){
+        const b = await readBody(req);
+        const now = Date.now();
+        const p = b.presence && typeof b.presence === "object"
+          ? b.presence : {};
+        let dungeon = null;
+        if(p.dungeon && typeof p.dungeon === "object"){
+          const d = p.dungeon;
+          dungeon = {
+            inDungeon: d.inDungeon !== false,
+            day: parseInt(d.day, 10) || war.day,
+            theme: String(d.theme || "").slice(0, 40),
+            floor: parseInt(d.floor, 10) || 0,
+            x: Number.isFinite(Number(d.x)) ? Number(d.x) : 0,
+            y: Number.isFinite(Number(d.y)) ? Number(d.y) : 0
+          };
+          if(!dungeon.inDungeon) dungeon = null;
+        }
+        const key = me.slotId || ("pending:" + me.nick.toLowerCase());
+        war.presence[key] = {
+          slotId: me.slotId || null, nick: me.nick,
+          faction: mySlot ? mySlot.faction : null,
+          alliance: mySlot ? allianceOf(war, mySlot.faction) : null,
+          screen: String(p.screen || "").slice(0, 40),
+          dungeon, lastSeen: now
+        };
+        const visible = dungeonVisibleIds(war, me.slotId);
+        const players = war.slots
+          .filter(sl => visible.has(sl.id))
+          .map(sl => {
+            const pres = war.presence[sl.id] || null;
+            return { slotId: sl.id, name: sl.name,
+              faction: sl.faction,
+              alliance: allianceOf(war, sl.faction),
+              online: !!(pres && now - (pres.lastSeen || 0) < 25000),
+              finished: !!war.finishedBy[sl.id],
+              dungeonVisible: !!(pres && pres.dungeon),
+              presence: pres ? clone(pres) : null };
+          });
+        return send(res, 200, { ok: true, serverNow: now,
+          version: VERSION, players });
       }
 
       // POST /wars/:id/sync {presence, chatSince} — anche pending.
