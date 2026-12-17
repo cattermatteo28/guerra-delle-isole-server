@@ -26,14 +26,14 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.59";
+const VERSION = "1.60";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
 const LATEST_APK_VERSION = process.env.LATEST_APK_VERSION || VERSION;
 const LATEST_APK_URL = process.env.LATEST_APK_URL || "";
 const LATEST_APK_NOTES = process.env.LATEST_APK_NOTES ||
-  "Segnalino amico in tempo reale in dungeon, presidio uscita singolo e difficolta per giornata.";
+  "Marker amico robusto con bussola in dungeon, Colosso raro senza fazione al 20%.";
 // v1.54 cap dungeon: per giocatore massimo 4 visibili in dungeon
 // (sé stesso + 1 alleato + 2 nemici), selezione stabile lato server.
 const DUNGEON_MAX_ALLY = 1;
@@ -348,8 +348,9 @@ function dungeonVisibleIds(war, viewerSlotId){
     const d = pres && pres.dungeon;
     if(!d || !d.inDungeon) continue;
     if(now - (pres.lastSeen || 0) >= 25000) continue;
-    if(d.day !== myD.day || d.theme !== myD.theme ||
-       d.floor !== myD.floor) continue;
+    // v1.60: tema ignorato — se warSeed/tema locale divergeva,
+    // gli amici stesso giorno/piano non si vedevano mai.
+    if(d.day !== myD.day || d.floor !== myD.floor) continue;
     cand.push({ id: s.id,
       ally: allianceOf(war, s.faction) === myAlliance,
       dist: Math.abs(d.x - myD.x) + Math.abs(d.y - myD.y) });
