@@ -27304,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.74";
+const APP_VERSION_155 = "1.75";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -31527,6 +31527,296 @@ renderPreserving140 = function(){
     window.scrollTo(0, y);
   return r;
 };
+
+
+// ============================================================
+// PATCH_V175 — Torneo: scroll che non rimbalza in alto.
+// Segnalato OFFLINE (amico, giorno 30): scorre in basso e la
+// schermata torna subito in alto. Offline non c'e' sync: i
+// timer locali (tick 1s, presenza) non renderizzano il Torneo.
+// Causa probabile in WebView Android: la v1.74 metteva
+// body{overflow-y:auto}, creando un contenitore di scroll su
+// body: window.scrollY resta 0 mentre scorre body/
+// scrollingElement, quindi il ripristino v1.74 leggeva 0 e
+// ogni re-render (o l'ancoraggio scroll con HUD/CTA sticky)
+// riportava in alto. Fix entrambi i modi:
+// - scroll sul documento (html), body overflow visible;
+// - overflow-anchor:none (niente ancoraggio che salta);
+// - posizione catturata da window+scrollingElement+html+body
+//   e aggiornata a ogni evento scroll dell'utente;
+// - preservata attorno a render/renderPreserving/go stesso
+//   schermo o rientro da battaglia (cambio turno)/modali/
+//   tick locale/sync online, con ripristino immediato e
+//   differito solo se un reset l'ha azzerata e l'utente non
+//   ha scrollato nel frattempo;
+// - altezza #app tenuta durante il re-render: niente
+//   collasso che clamperebbe lo scroll a 0.
+// ============================================================
+const PATCH_V175 = true;
+(function(){
+  try{
+    if(typeof document === "undefined" || !document.head ||
+       !document.createElement) return;
+    const st = document.createElement("style");
+    st.id = "css-v175";
+    st.textContent = [
+      "html.tournament-mode175{overflow-y:auto!important;" +
+        "overflow-x:hidden;height:auto!important;" +
+        "scroll-behavior:auto!important;overflow-anchor:none}",
+      "body.tournament-mode175{overflow:visible!important;" +
+        "overflow-y:visible!important;height:auto!important;" +
+        "min-height:100dvh;touch-action:pan-y;" +
+        "overflow-anchor:none}",
+      "body.tournament-mode175 #app{height:auto!important;" +
+        "max-height:none!important;overflow:visible!important;" +
+        "overflow-anchor:none;padding-bottom:110px}",
+      "body.tournament-mode175 #hud{overflow-anchor:none}",
+      ".tournament175{touch-action:pan-y;overflow-anchor:none;" +
+        "-webkit-overflow-scrolling:touch}",
+      ".tournament175 .tournament-cta174{position:sticky;" +
+        "bottom:calc(10px + env(safe-area-inset-bottom));" +
+        "z-index:25;overflow-anchor:none}",
+      "body.tournament-mode175 #modal-wrap{touch-action:pan-y}",
+      "body.tournament-mode175 #modal{overscroll-behavior:contain}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }catch(e){}
+})();
+const _viewTournament175 = viewTournament135;
+viewTournament135 = function(){
+  return _viewTournament175()
+    .replace('class="tournament174"',
+             'class="tournament174 tournament175"');
+};
+let tournamentScroll175 = {y:0, active:false, restoring:false,
+  lastUserAt:0, userSeq:0};
+function scrollEls175(){
+  const els = [];
+  try{
+    const cand = [document.scrollingElement,
+      document.documentElement, document.body];
+    for(const el of cand)
+      if(el && !els.includes(el)) els.push(el);
+  }catch(e){}
+  return els;
+}
+function getScroll175(){
+  let y = 0;
+  try{
+    if(typeof window !== "undefined"){
+      if(typeof window.scrollY === "number")
+        y = Math.max(y, window.scrollY);
+      if(typeof window.pageYOffset === "number")
+        y = Math.max(y, window.pageYOffset);
+    }
+  }catch(e){}
+  for(const el of scrollEls175())
+    if(typeof el.scrollTop === "number")
+      y = Math.max(y, el.scrollTop);
+  return y;
+}
+function maxScroll175(){
+  let max = Infinity;
+  try{
+    const h = (typeof window !== "undefined" &&
+      window.innerHeight) || 0;
+    for(const el of scrollEls175()){
+      const sh = el.scrollHeight || el.offsetHeight || 0;
+      if(sh && h) max = Math.min(max, Math.max(0, sh - h));
+    }
+  }catch(e){}
+  return max;
+}
+function setScroll175(y){
+  y = Math.max(0, Math.min(y, maxScroll175()));
+  tournamentScroll175.restoring = true;
+  try{
+    for(const el of scrollEls175()){
+      try{ el.scrollTop = y; }catch(e){}
+    }
+    if(y > 0 && typeof window !== "undefined" &&
+       window.scrollTo)
+      window.scrollTo(0, y);
+  }catch(e){}
+  tournamentScroll175.restoring = false;
+  return y;
+}
+function noteUserScroll175(ev){
+  if(screen !== "torneo135" || tournamentScroll175.restoring)
+    return;
+  const t = ev && ev.target;
+  tournamentScroll175.y =
+    (t && typeof t.scrollTop === "number" && t !== document)
+      ? t.scrollTop : getScroll175();
+  tournamentScroll175.active = true;
+  tournamentScroll175.lastUserAt = Date.now();
+  tournamentScroll175.userSeq++;
+}
+try{
+  if(typeof window !== "undefined" && window.addEventListener)
+    window.addEventListener("scroll", noteUserScroll175,
+      {passive:true});
+  if(typeof document !== "undefined" &&
+     document.addEventListener)
+    document.addEventListener("scroll", noteUserScroll175,
+      {passive:true});
+}catch(e){}
+function unlockTournamentScroll175(){
+  try{
+    const inTournament = screen === "torneo135";
+    if(document.documentElement &&
+       document.documentElement.classList)
+      document.documentElement.classList.toggle(
+        "tournament-mode175", inTournament);
+    if(document.body && document.body.classList){
+      document.body.classList.toggle("tournament-mode175",
+        inTournament);
+      document.body.classList.toggle("tournament-mode174",
+        inTournament);
+      if(inTournament){
+        document.body.classList.toggle("battle-mode", false);
+        document.body.classList.toggle("dungeon-mode165", false);
+      }
+    }
+    if(inTournament) tournamentScroll175.active = true;
+  }catch(e){}
+}
+function preserveTournamentScroll175(fn){
+  const wasTournament = screen === "torneo135";
+  if(!wasTournament && !tournamentScroll175.active){
+    const r0 = fn();
+    unlockTournamentScroll175();
+    return r0;
+  }
+  const current = getScroll175();
+  // Se il WebView ha gia' azzerato window/body ma l'utente
+  // aveva scrollato, la posizione vera e' quella registrata.
+  const y = wasTournament
+    ? (current > 0 ? current : tournamentScroll175.y)
+    : tournamentScroll175.y;
+  if(wasTournament && current > 0)
+    tournamentScroll175.y = current;
+  const startedAt = Date.now();
+  const startedSeq = tournamentScroll175.userSeq;
+  let app = null, prevMinHeight = null;
+  try{
+    app = document.getElementById("app");
+    if(wasTournament && app && app.style &&
+       (app.offsetHeight || app.scrollHeight)){
+      prevMinHeight = app.style.minHeight || "";
+      app.style.minHeight =
+        Math.max(app.offsetHeight || 0,
+                 app.scrollHeight || 0) + "px";
+    }
+  }catch(e){}
+  const finish = function(){
+    unlockTournamentScroll175();
+    if(screen === "torneo135" && y > 0 &&
+       getScroll175() < y - 2)
+      setScroll175(y);
+    const restoreLater = function(){
+      if(screen !== "torneo135" || y <= 0) return;
+      // L'utente ha scrollato dopo: non inseguirlo.
+      if(tournamentScroll175.userSeq !== startedSeq &&
+         Math.abs(tournamentScroll175.y - y) > 2) return;
+      if(getScroll175() < y - 2) setScroll175(y);
+    };
+    try{
+      if(typeof requestAnimationFrame === "function")
+        requestAnimationFrame(restoreLater);
+    }catch(e){}
+    try{
+      if(typeof setTimeout === "function"){
+        setTimeout(restoreLater, 0);
+        setTimeout(restoreLater, 60);
+        setTimeout(function(){
+          restoreLater();
+          try{
+            if(app && app.style && prevMinHeight !== null)
+              app.style.minHeight = prevMinHeight;
+          }catch(e){}
+        }, 180);
+      }
+    }catch(e){}
+  };
+  const r = fn();
+  if(r && typeof r.then === "function")
+    return r.then(function(v){ finish(); return v; },
+                  function(err){ finish(); throw err; });
+  finish();
+  return r;
+}
+const _render175 = render;
+render = function(){
+  const self = this, args = arguments;
+  return preserveTournamentScroll175(function(){
+    return _render175.apply(self, args);
+  });
+};
+const _renderPreserving175 = renderPreserving140;
+renderPreserving140 = function(){
+  const self = this, args = arguments;
+  return preserveTournamentScroll175(function(){
+    return _renderPreserving175.apply(self, args);
+  });
+};
+const _go175 = go;
+go = function(s){
+  const self = this;
+  if(s === "torneo135" &&
+     (screen === "torneo135" || tournamentScroll175.active)){
+    // Stesso schermo o rientro dopo partita/cambio turno:
+    // niente scrollTo(0,0) del go() originale.
+    return preserveTournamentScroll175(function(){
+      screen = "torneo135";
+      render();
+    });
+  }
+  const r = _go175.apply(self, arguments);
+  if(s === "torneo135"){
+    tournamentScroll175.y = 0;
+    tournamentScroll175.active = true;
+    unlockTournamentScroll175();
+  } else if(!["battaglia", "chat140", "online138"]
+              .includes(s)){
+    tournamentScroll175.active = false;
+    tournamentScroll175.y = 0;
+    unlockTournamentScroll175();
+  }
+  return r;
+};
+const _showModal175 = showModal;
+showModal = function(html){
+  const self = this;
+  return preserveTournamentScroll175(function(){
+    return _showModal175.call(self, html);
+  });
+};
+const _closeModal175 = closeModal;
+closeModal = function(){
+  const self = this;
+  return preserveTournamentScroll175(function(){
+    return _closeModal175.call(self);
+  });
+};
+if(typeof tick140 === "function"){
+  const _tick175 = tick140;
+  tick140 = function(){
+    const self = this, args = arguments;
+    return preserveTournamentScroll175(function(){
+      return _tick175.apply(self, args);
+    });
+  };
+}
+if(typeof sync140 === "function"){
+  const _sync175 = sync140;
+  sync140 = function(opts){
+    const self = this;
+    return preserveTournamentScroll175(function(){
+      return _sync175.call(self, opts);
+    });
+  };
+}
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
