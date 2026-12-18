@@ -1,0 +1,32 @@
+name: Estrai server v2.12
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'guerra-delle-isole-server-online-v212.zip'
+permissions:
+  contents: write
+jobs:
+  estrai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Estrai server
+        run: |
+          ls -lh guerra-delle-isole-server-online-v212.zip
+          unzip -o guerra-delle-isole-server-online-v212.zip
+          echo "File nello zip: $(unzip -l guerra-delle-isole-server-online-v212.zip | tail -1)"
+          test -f server.js
+          test -f public/play.html
+          grep -n '2.12' server.js | head
+          ASSET=$(find public -type f | wc -l)
+          echo "Asset totali: $ASSET"
+          ls public
+          test "$ASSET" -eq 617
+          rm guerra-delle-isole-server-online-v212.zip
+          rm -rf .github
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A
+          git commit -m "v2.12: server e asset completi"
+          git push
