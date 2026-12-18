@@ -1,0 +1,22 @@
+name: Extract v2.00
+on:
+  push:
+    paths:
+      - 'incoming/guerra-delle-isole-server-online-v200.zip'
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract server package
+        run: |
+          set -e
+          unzip -o incoming/guerra-delle-isole-server-online-v200.zip -d .
+          rm -rf incoming .github/workflows/extract-v200.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "v2.00: server e asset completi"
+          git push
