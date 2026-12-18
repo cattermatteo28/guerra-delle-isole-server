@@ -26,7 +26,7 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.79";
+const VERSION = "1.92";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
@@ -1305,16 +1305,16 @@ function handleWeb163(req, res, url){
       "application/manifest+json; charset=utf-8");
     return true;
   }
-  if(url.pathname.startsWith("/ui178/")){
-    const name179 = url.pathname.slice("/ui178/".length);
-    if(!/^[a-z0-9-]+\.webp$/.test(name179)) return false;
+  const ui192 = url.pathname.match(/^\/(ui178|ui187|ui188|ui191)\/([a-z0-9-]+\.(?:webp|png))$/);
+  if(ui192){
     try {
-      const asset179 = fs163.readFileSync(
-        path163.join(__dirname, "public", "ui178", name179));
-      res.writeHead(200, { "Content-Type": "image/webp",
+      const asset192 = fs163.readFileSync(
+        path163.join(__dirname, "public", ui192[1], ui192[2]));
+      res.writeHead(200, {
+        "Content-Type": ui192[2].endsWith(".webp") ? "image/webp" : "image/png",
         "Cache-Control": "public, max-age=86400",
         "Access-Control-Allow-Origin": "*" });
-      res.end(asset179);
+      res.end(asset192);
       return true;
     } catch(e){ return false; }
   }

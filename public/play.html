@@ -3117,7 +3117,7 @@ function viewChooseStarter(){
       '<button class="btn-acc" style="width:100%;margin-top:8px" onclick="chooseStarter('+i+')">Scelgo '+esc(sp.nome)+"!</button>");
   });
   return "<h1>"+factionLogo134(draft.tipo,40)+" "+v.fazione+"</h1>"+
-    '<p class="center">Benvenuto a <b>'+v.villaggio+"</b>, recluta. Il capo <b>"+v.capo+"</b> ("+leaderTitle134(draft.tipo)+") ti affida uno di questi tre Pokémon di tipo "+draft.tipo+" (livello 5). Scegli con saggezza!</p>"+
+    '<p class="center">Benvenuto a <b>'+v.villaggio+"</b>, recluta. Il capo <b>"+v.capo+"</b> ("+leaderTitle134(draft.tipo)+") ti affida uno di questi tre Pokémon di tipo "+draft.tipo+" (Lv. 5). Scegli con saggezza!</p>"+
     '<div class="grid g3">'+cards+"</div>"+
     '<div class="center"><button class="btn-ghost" onclick="go(\'sceltaTipo\')">⬅ Cambia elemento</button></div>';
 }
@@ -3173,10 +3173,10 @@ function viewVillage(){
     (G.day===WAR_DURATION && !G.warOver ? '<button class="btn-red" style="width:100%;padding:16px" onclick="startFinalBattle()">🏆 BATTAGLIA FINALE contro il capo nemico!</button>' : "")+
     "</div>"+themeBannerHtml(X&&X.day===G.day?X.themeType:themeForDay(G.day))+mainMenu()+
     '<div class="grid g2">'+
-    '<div class="card"><h3>🎒 EsploraKit livello '+G.kit+"</h3>"+
+    '<div class="card"><h3>🎒 EsploraKit Lv. '+G.kit+"</h3>"+
     '<p class="mut">Si ricarica una sola volta al giorno, alla prima esplorazione della giornata (mai dai menu), con: '+KIT_CONTENTS[G.kit].map(c=>getItem(c[0]).nome+" ×"+c[1]).join(", ")+".</p>"+
-    (kitNext?'<button class="btn-blue" onclick="upgradeKit()">⬆️ Migliora al livello '+(G.kit+1)+" ("+fmt(kitNext)+" ₽)</button>"
-           :'<b>Livello massimo raggiunto!</b>')+"</div>"+
+    (kitNext?'<button class="btn-blue" onclick="upgradeKit()">⬆️ Migliora al Lv. '+(G.kit+1)+" ("+fmt(kitNext)+" ₽)</button>"
+           :'<b>Lv. massimo raggiunto!</b>')+"</div>"+
     '<div class="card"><h3>🏅 Strumenti Guerra</h3>'+warHtml+"</div>"+
     '<div class="card"><h3>🌙 Fine giornata</h3><p class="mut">Riposa e passa al giorno successivo: le fazioni NPC combatteranno e i punteggi cambieranno.</p>'+
     '<button onclick="confirmSkipDay()">Riposa fino a domani</button></div>'+
@@ -3186,7 +3186,7 @@ function upgradeKit(){
   const cost=KIT_COSTS[G.kit];
   if(!cost){ toast("EsploraKit già al massimo."); return; }
   if(!spendMoney(cost)){ toast("💸 Denaro insufficiente: servono "+fmt(cost)+" ₽."); return; }
-  G.kit++; saveGame(true); render(); toast("🎒 EsploraKit migliorato al livello "+G.kit+"!");
+  G.kit++; saveGame(true); render(); toast("🎒 EsploraKit migliorato al Lv. "+G.kit+"!");
 }
 function deliverWarItem(id){
   const it=getItem(id); if(!G.inv[id]) return;
@@ -3214,7 +3214,7 @@ function monDetailHtml(mon){
     '<p class="small">Natura <b>'+mon.nature+"</b> · Abilità <b>"+mon.ability+"</b> ("+(ABILITIES[mon.ability]||"")+")<br>"+
     "Rarità "+RARITY_NAMES[sp.rarita]+" · Valore di mercato <b>"+fmt(marketValue(mon))+" ₽</b>"+
     (mon.alpha?" · <b>α Alfa</b>":"")+(mon.shiny?" · <b>✨ Cromatico</b>":"")+"<br>"+
-    (mon.level<100?"Esperienza: "+fmt(mon.exp)+" (mancano "+fmt(nextExp)+" al livello "+(mon.level+1)+")":"Livello massimo")+"</p>"+
+    (mon.level<100?"Esperienza: "+fmt(mon.exp)+" (mancano "+fmt(nextExp)+" al Lv. "+(mon.level+1)+")":"Lv. massimo")+"</p>"+
     "<table><tr><th>Statistica</th><th>Base</th><th>Effettiva</th><th>IV</th><th>EV</th></tr>"+rows+"</table>"+
     "<h3>Mosse</h3>"+mon.moves.map(function(m){ const mv=moveObj(m.id);
       return '<div class="kv"><span>'+mv.nome+" "+typeBadges([mv.tipo])+'</span><span class="small mut">'+mv.categoria+
@@ -3525,7 +3525,7 @@ function viewProfile(){
     '<div class="kv"><span>Bonus rango</span><span>'+rank.bonus+"</span></div>"+
     (next?'<div class="kv"><span>Prossimo rango</span><span>'+next.icona+" "+next.nome+" a "+fmt(next.punti)+" pt personali (hai "+fmt(G.playerPoints)+")</span></div>":"")+
     '<div class="kv"><span>Giornata</span><span>'+G.day+"/"+WAR_DURATION+" · "+difficultyTier(G.day)+"</span></div>"+
-    '<div class="kv"><span>EsploraKit</span><span>Livello '+G.kit+"</span></div>"+
+    '<div class="kv"><span>EsploraKit</span><span>Lv. '+G.kit+"</span></div>"+
     '<div class="kv"><span>Esplorazioni</span><span>'+G.stats.explorations+"</span></div>"+
     '<div class="kv"><span>Battaglie</span><span>'+G.stats.battles+" ("+G.stats.wins+" vinte)</span></div></div>"+
     '<div class="card"><h3>💾 Salvataggio</h3><p class="mut">Salvataggio automatico attivo (localStorage). La partita contiene giornata, fazione, alleanza, squadra, Box, inventario, denaro, rango, punti guerra, EsploraKit e progressi.</p>'+
@@ -4162,7 +4162,7 @@ function startWildBattle(rareBoost){
   B={kind:"wild", double:false, trainerName:"Pokémon selvatico", faction:null,
     activeIdx:leadIdx, allies:[combatant(G.team[leadIdx],"ally",true)],
     foes:[combatant(mon,"foe",false)], bench:[], enemyHeals:0,
-    log:["Un "+monName(mon)+" selvatico di livello "+mon.level+" appare!"+
+    log:["Un "+monName(mon)+" selvatico Lv. "+mon.level+" appare!"+
       (mon.alpha?" È un Pokémon α ALFA!":"")+(mon.shiny?" ✨ È CROMATICO! Che rarità!":"")],
     pendingSwitch:false, targetMove:null, over:false, themeType:(X?X.themeType:null)};
   applyEntryAbilities(B.allies[0]); applyEntryAbilities(B.foes[0]);
@@ -4831,7 +4831,7 @@ function gainExp(mon, amount){
     mon.level++;
     // PS: aumentano in proporzione al nuovo massimo (come nei giochi veri).
     mon.hp=Math.min(statsOf(mon)[0], mon.hp+(statsOf(mon)[0]-oldMax));
-    if(B) B.log.push("⬆️ "+monName(mon)+" sale al livello "+mon.level+"!");
+    if(B) B.log.push("⬆️ "+monName(mon)+" sale al Lv. "+mon.level+"!");
     const sp=SPECIES[mon.sp];
     for(const lm of sp.learn){ if(lm[0]===mon.level){ const mv=moveObj(lm[1]);
       if(!mon.moves.some(m=>m.id===mv.id)&&!G.pendingMoves.some(p=>p.uid===mon.uid&&p.moveId===mv.id)){
@@ -5426,7 +5426,7 @@ const HELD_ITEMS={
  corpettoassalto:{nome:"Corpetto Assalto",icona:"🦺",cat:"Strumenti tenuti",prezzo:15000,desc:"Tenuto: Dif. Sp. +50%, ma niente mosse di stato.",held:"assaultvest",unlockDay:14,unlockRank:4},
  evolpietra:{nome:"Evolpietra",icona:"🪨",cat:"Strumenti tenuti",prezzo:12000,desc:"Tenuta da un Pokémon non ancora evoluto: Difesa e Dif. Sp. +50%.",held:"eviolite",unlockDay:10,unlockRank:3},
  megapietra:{nome:"Megapietra",icona:"💠",cat:"Strumenti tenuti",prezzo:50000,desc:"Tenuta: permette la Megaevoluzione in battaglia (una per lotta) alle specie compatibili.",held:"megastone",unlockDay:20,unlockRank:6},
- caramellaExp:{nome:"Caramella Esperienza",icona:"🍬",cat:"Rari",prezzo:4000,desc:"Usala su un Pokémon: +1 livello.",candy:true,unlockDay:10}
+ caramellaExp:{nome:"Caramella Esperienza",icona:"🍬",cat:"Rari",prezzo:4000,desc:"Usala su un Pokémon: +1 Lv.",candy:true,unlockDay:10}
 };
 const TYPE_BOOST_ITEMS={
  Normale:["sciarpaseta","Sciarpaseta","🧣"],Fuoco:["carbonella","Carbonella","🪵"],
@@ -5781,7 +5781,7 @@ function viewBox16(){
     '<div class="card"><input placeholder="Cerca nel Box…" style="width:100%" value="'+esc(boxUI.q)+
     '" oninput="boxUI.q=this.value;render()">'+
     '<div class="row" style="margin-top:6px;flex-wrap:wrap"><span>Ordina:</span>'+
-    [["recenti","Recenti"],["livello","Livello"],["iv","IV"],["valore","Valore"],["tipo","Tipo"],["nome","Nome"]]
+    [["recenti","Recenti"],["livello","Lv."],["iv","IV"],["valore","Valore"],["tipo","Tipo"],["nome","Nome"]]
       .map(function(s){return '<button class="'+(boxUI.sort===s[0]?"btn-acc":"")+
         '" onclick="boxUI.sort=\''+s[0]+'\';render()">'+s[1]+"</button>";}).join("")+"</div>"+
     '<div class="row" style="margin-top:6px;flex-wrap:wrap"><span>Filtra:</span>'+
@@ -5996,7 +5996,7 @@ viewInventory=function(){
   if(G.inv.caramellaExp){
     html=html.replace('<div class="menu">',
       '<div class="card"><h3>Rari</h3><div class="kv"><span>🍬 <b>Caramella Esperienza</b> ×'+
-      G.inv.caramellaExp+'<br><span class="small mut">+1 livello a un Pokémon.</span></span>'+
+      G.inv.caramellaExp+'<br><span class="small mut">+1 Lv. a un Pokémon.</span></span>'+
       '<button onclick="useItemPrompt(\'caramellaExp\')">Usa</button></div></div>'+'<div class="menu">');
   }
   return html;
@@ -6013,11 +6013,11 @@ const _useItemOn16=useItemOn;
 useItemOn=function(itemId,u){
   if(itemId==="caramellaExp"){
     const mon=findMon(u); if(!mon||!G.inv.caramellaExp) return;
-    if(mon.level>=100){ toast("Livello massimo già raggiunto."); return; }
+    if(mon.level>=100){ toast("Lv. massimo già raggiunto."); return; }
     addItem("caramellaExp",-1);
     const need=expForLevel(mon.level+1,SPECIES[mon.sp].growth)-mon.exp;
     gainExp(mon,need); closeModal(); saveGame(true); render();
-    toast("🍬 "+monName(mon)+" sale al livello "+mon.level+"!"); playSound("levelup");
+    toast("🍬 "+monName(mon)+" sale al Lv. "+mon.level+"!"); playSound("levelup");
     if(G.pendingMoves.length) promptMoveLearn();
     else if(G.pendingEvo.length) promptEvolution();
     return;
@@ -9836,7 +9836,7 @@ function trainingQuote(mon){
   const cost=Math.round(Math.max(450+mon.level*140+gain*0.7,
     valueGain*2.4+400)/10)*10;
   let reason=null;
-  if(mon.level>=100) reason="Livello massimo";
+  if(mon.level>=100) reason="Lv. massimo";
   else if(mon.level>=cap) reason="Al tetto di recupero (asso Lv."+aceLevel110()+" +2)";
   else if(G.v110.trainedToday.includes(mon.uid)) reason="Già allenato oggi";
   else if(G.v110.sessionsToday>=3) reason="3 sessioni di oggi esaurite";
@@ -9918,7 +9918,7 @@ function viewTraining(){
    '<div class="kv"><span>Sessioni rimaste oggi</span><b>'+(3-v.sessionsToday)+"/3</b></div>"+
    '<div class="kv"><span>Denaro</span><b>'+fmt(G.money)+" ₽</b></div>"+
    (G.inv.caramellaExp?'<p class="small mut">🍬 Hai '+G.inv.caramellaExp+
-     ' Caramella Esperienza: usala dall\'inventario su qualsiasi Pokémon, anche nel Box (+1 livello).</p>':"")+
+     ' Caramella Esperienza: usala dall\'inventario su qualsiasi Pokémon, anche nel Box (+1 Lv.).</p>':"")+
    "</div>"+expShareHtml()+
    '<div class="card"><h3>Chi vuoi allenare?</h3>'+(rows||'<p class="mut">Nessun Pokémon.</p>')+"</div>"+
    mainMenu();
@@ -12745,16 +12745,16 @@ showModal = function(html){
 // ---------- NEGOZIO: EsploraKit vicino al Condividi Esperienza ----------
 function kitCardHtml114(){
   const next = G.kit < 7 ? KIT_COSTS[G.kit] : null;
-  return '<div class="card"><h3>🎒 EsploraKit livello ' + G.kit + "</h3>" +
+  return '<div class="card"><h3>🎒 EsploraKit Lv. ' + G.kit + "</h3>" +
     '<p class="mut">Si ricarica una sola volta al giorno, alla prima esplorazione ' +
     "(mai dai menu), con: " +
     KIT_CONTENTS[G.kit].map(c=>getItem(c[0]).nome + " ×" + c[1]).join(", ") + ".</p>" +
     (next
       ? '<button class="btn-blue" ' + (G.money < next ? "disabled" : "") +
-        ' onclick="upgradeKit()">⬆️ Migliora al livello ' + (G.kit + 1) +
+        ' onclick="upgradeKit()">⬆️ Migliora al Lv. ' + (G.kit + 1) +
         " (" + fmt(next) + " ₽)</button>" +
         (G.money < next ? ' <span class="small mut">Denaro insufficiente</span>' : "")
-      : "<b>Livello massimo raggiunto!</b>") + "</div>";
+      : "<b>Lv. massimo raggiunto!</b>") + "</div>";
 }
 const _viewShop114 = viewShop;
 viewShop = function(){
@@ -27304,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.79";
+const APP_VERSION_155 = "1.92";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -29830,22 +29830,22 @@ kitCardHtml114 = function(){
     const contents = KIT_CONTENTS[lv]
       .map(c=>getItem(c[0]).nome+" ×"+c[1]).join(", ");
     const price = lv===1 ? "base"
-      : fmt(KIT_COSTS[lv-1])+" ₽ per salire dal livello "+(lv-1);
+      : fmt(KIT_COSTS[lv-1])+" ₽ per salire dal Lv. "+(lv-1);
     rows += '<div class="kv"><span>'+(lv===G.kit?"▶ ":"")+
-      "Livello "+lv+(lv===G.kit?" (tuo)":"")+"<br><span class=\"small mut\">"+
+      "Lv. "+lv+(lv===G.kit?" (tuo)":"")+"<br><span class=\"small mut\">"+
       contents+"</span></span><span class=\"small\">"+price+"</span></div>";
   }
-  return '<div class="card"><h3>🎒 EsploraKit livello ' + G.kit + "</h3>" +
+  return '<div class="card"><h3>🎒 EsploraKit Lv. ' + G.kit + "</h3>" +
     '<p class="mut">Ricarica una sola volta al giorno, alla prima ' +
     "esplorazione (mai dai menu), solo con il contenuto del livello " +
     "posseduto: nessun bonus gratuito. I livelli superiori si " +
     "sbloccano comprandoli qui con fatica e denaro.</p>" + rows +
     (next
       ? '<button class="btn-blue" ' + (G.money < next ? "disabled" : "") +
-        ' onclick="upgradeKit()">⬆️ Migliora al livello ' + (G.kit + 1) +
+        ' onclick="upgradeKit()">⬆️ Migliora al Lv. ' + (G.kit + 1) +
         " (" + fmt(next) + " ₽)</button>" +
         (G.money < next ? ' <span class="small mut">Denaro insufficiente</span>' : "")
-      : "<b>Livello massimo raggiunto!</b>") + "</div>";
+      : "<b>Lv. massimo raggiunto!</b>") + "</div>";
 };
 // 2) Mentine più rare. Prima: forziere 10%, missione giorno>=14
 // 50%/giorno, mercante esclusivo, boss/eventi frequenti (anche 2 al
@@ -30572,19 +30572,19 @@ kitCardHtml114 = function(){
   let rows="";
   for(let lv=1;lv<=7;lv++){
     const price=lv===1?"base":
-      fmt(KIT_COSTS[lv-1])+" ₽ per salire dal livello "+(lv-1);
-    rows+='<div class="kv"><span>'+(lv===G.kit?"▶ ":"")+"Livello "+lv+
+      fmt(KIT_COSTS[lv-1])+" ₽ per salire dal Lv. "+(lv-1);
+    rows+='<div class="kv"><span>'+(lv===G.kit?"▶ ":"")+"Lv. "+lv+
       (lv===G.kit?" (tuo)":"")+'<br><span class="small mut">'+
       contents(lv)+'</span></span><span class="small">'+price+"</span></div>";
   }
-  return '<div class="card"><div class="kv"><span><b>🎒 EsploraKit livello '+
+  return '<div class="card"><div class="kv"><span><b>🎒 EsploraKit Lv. '+
     G.kit+'</b><br><span class="small mut">Ricarica giornaliera: '+
     contents(G.kit)+". Nessun bonus gratuito.</span></span>"+
     (next?'<span style="text-align:right"><button class="btn-blue" '+
       (G.money<next?"disabled":"")+' onclick="upgradeKit()">⬆️ Lv.'+
       (G.kit+1)+" · "+fmt(next)+" ₽</button>"+
       (G.money<next?'<br><span class="small mut">Denaro insufficiente</span>':"")+
-      "</span>":"<b>Livello massimo</b>")+"</div>"+
+      "</span>":"<b>Lv. massimo</b>")+"</div>"+
     '<details class="v172-kit"><summary>Tabella livelli 1–7</summary>'+
     '<p class="small mut">Si ricarica una sola volta al giorno, alla prima '+
     "esplorazione (mai dai menu), solo con il contenuto del livello "+
@@ -31862,7 +31862,7 @@ const PATCH_V176 = true;
 const MANUAL176 = [
  {id:"obiettivo", icon:"⚔️", title:"Obiettivo e guerra di 30 giorni", body:
   "<li>18 fazioni monotipo vengono divise a sorte in <b>Alleanza Aurora</b> e <b>Alleanza Crepuscolo</b> (9 contro 9) per una guerra di <b>30 giornate</b>.</li>" +
-  "<li>Scegli una fazione (o casuale) e uno starter del suo tipo al livello 5. In squadra possono stare solo Pokémon che includono il tipo della tua fazione; gli altri catturati vanno nel Box e possono essere venduti.</li>" +
+  "<li>Scegli una fazione (o casuale) e uno starter del suo tipo al Lv. 5. In squadra possono stare solo Pokémon che includono il tipo della tua fazione; gli altri catturati vanno nel Box e possono essere venduti.</li>" +
   "<li><b>Registro unico dei punti:</b> i punti di una fazione sono la somma dei suoi combattenti (capo incluso, tu incluso nella tua) e quelli di un'alleanza la somma delle sue 9 fazioni. Nessun totale è inventato.</li>" +
   "<li>Con almeno <b>100 pt</b> di distacco scatta la Pressione, con <b>300 pt</b> il Dominio: chi è avanti guadagna un poco di più ma i suoi errori costano di più; chi è indietro ha la Rimonta e gli NPC spingono per recuperare. Il margine è sempre mostrato sotto la barra guerra.</li>" +
   "<li>Al giorno 30, dopo la battaglia finale, il <b>Torneo dei Campioni</b> assegna gli ultimi punti prima dell'esito: può ribaltare una guerra tirata, non una già decisa.</li>"},
@@ -32590,7 +32590,7 @@ newGame = function(factionType, starterMon){
 
 // PATCH_V177 — redesign pulito.
 // Una informazione, un posto solo; dettagli on tap. Nessun sistema cambiato.
-const PATCH_V177_PRIVATE=true;
+const PATCH_V177=true;
 (function(){try{
  if(typeof document==="undefined"||!document.head||!document.createElement)return;
  const st=document.createElement("style");st.id="css-v177-private";
@@ -32730,7 +32730,7 @@ viewShop=function(){
 
 // PATCH_V178 — riproduzione fedele mockup.
 // Illustrazioni ritagliate dai mockup in ui178/, dati e azioni reali.
-const PATCH_V178_PRIVATE=true;
+const PATCH_V178=true;
 (function(){try{
  if(typeof document==="undefined"||!document.head||!document.createElement)return;
  const st=document.createElement("style");st.id="css-v178-private";
@@ -32968,6 +32968,1296 @@ const PATCH_V179=true;
   ".x179-dex-progress>i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffcb05,#ff8a00);box-shadow:0 0 12px rgba(255,203,5,.65)}",
   ".x179-dex-chev{display:grid;place-items:center;font-size:34px;color:#ffcb05;text-shadow:0 0 12px rgba(255,203,5,.5)}",
   "@media(max-width:380px){.x179-dex{grid-template-columns:112px 1fr 24px;min-height:112px}.x179-dex>img{width:112px;min-height:112px}.x179-dex-copy{padding-left:12px}.x179-dex-copy>b{font-size:26px}.x179-dex-stats{font-size:12px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+// PATCH_V180 — Dungeon fedele al mockup, grafica pubblica.
+// Header compatto, mappa tile illustrata con temi/nebbia, Squadra/Zaino/
+// Mappa, Interagisci, D-pad grande, PS squadra, niente bottom nav/scroll.
+// Mappe procedurali e sistemi reali invariati; marker/comunella online
+// preservati perché la mappa viene dal render precedente.
+const PATCH_V180 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v180-private";
+ st.textContent=[
+  "body.dungeon-mode180{overflow:hidden;height:100vh;height:100dvh;background:radial-gradient(circle at 50% -10%,#2a2a72,#070d27 58%,#03061a)}",
+  "body.dungeon-mode180 #hud{display:none!important}",
+  "body.dungeon-mode180 #app{height:100vh;height:100dvh;max-width:430px;margin:0 auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;overflow:hidden}",
+  "body.dungeon-mode180 .h114-nav{display:none!important}",
+  ".d180{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;color:#fff}",
+  ".d180-head{display:grid;grid-template-columns:46px minmax(0,1fr) auto auto 40px;align-items:center;gap:7px;padding:6px 8px;border-radius:18px;border:1px solid rgba(255,203,5,.55);background:linear-gradient(135deg,rgba(35,37,105,.96),rgba(13,22,66,.96) 58%,rgba(54,24,102,.94));box-shadow:0 10px 26px rgba(0,0,0,.34),inset 0 1px rgba(255,255,255,.16)}",
+  ".d180-crest{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 28%,#fff0a6,#b8860b 58%,#5c3d00);box-shadow:0 0 0 2px rgba(255,203,5,.65),0 6px 16px rgba(0,0,0,.35);overflow:hidden}",
+  ".d180-title{min-width:0}.d180-title b{display:block;font-family:Georgia,serif;font-size:19px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 10px rgba(0,0,0,.5)}",
+  ".d180-title span{display:block;margin-top:2px;font-size:11px;color:#c8d5ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".d180-pill{padding:7px 9px;border-radius:999px;border:1px solid rgba(174,186,221,.45);background:linear-gradient(180deg,#273b8f,#17265e);font-size:12px;font-weight:900;white-space:nowrap;box-shadow:inset 0 1px rgba(255,255,255,.18)}",
+  ".d180-gear{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-size:20px;border:1px solid rgba(255,203,5,.55);background:radial-gradient(circle at 35% 28%,#33469b,#101d4e);color:#fff}",
+  ".d180-mapwrap{position:relative;min-height:0;overflow:hidden;border-radius:24px;border:1px solid rgba(255,203,5,.62);background-color:var(--d180-dark,#12351a);background-image:linear-gradient(180deg,var(--d180-tint,rgba(18,53,26,.28)),rgba(3,6,26,.34)),url('ui180/dungeon-bg.webp');background-size:cover;background-position:center;box-shadow:0 16px 38px rgba(0,0,0,.42),inset 0 0 0 1px rgba(255,255,255,.12),inset 0 -34px 54px rgba(3,6,26,.55)}",
+  ".d180-mapwrap .dungeon-map167{position:absolute;inset:0;overflow:hidden;background:transparent}",
+  ".d180-mapwrap #map{position:absolute;left:50%;top:50%;margin:0;padding:0;gap:0;border:0;background:transparent!important;box-shadow:none;width:calc(var(--cols167,16)*var(--tile180,54px));max-width:none;max-height:none;transform:translate(calc(-100% * var(--camx167,0) / var(--cols167,16)),calc(-100% * var(--camy167,0) / var(--rows167,10)));transition:transform .16s ease}",
+  ".d180-mapwrap .dungeon-map167.full167 #map{width:min(100%,calc((100dvh - 292px)*var(--map-ratio165,1.45)));transform:translate(-50%,-50%)}",
+  ".d180-mapwrap #map .tile{position:relative;aspect-ratio:1;min-width:0;min-height:0;overflow:hidden;font-size:0;line-height:1;border:0;border-radius:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.055),inset 0 -10px 18px rgba(0,0,0,.18)}",
+  ".d180-mapwrap #map .tile.memory{filter:saturate(.72) brightness(.78)}",
+  ".d180-mapwrap #map .tile.near{filter:brightness(1.06)}",
+  ".d180-mapwrap #map .tile.floor{background:radial-gradient(ellipse at 28% 24%,rgba(255,244,190,.34),transparent 34%),radial-gradient(ellipse at 72% 72%,rgba(0,0,0,.22),transparent 42%),repeating-linear-gradient(32deg,rgba(255,255,255,.075) 0 2px,transparent 2px 13px),linear-gradient(145deg,var(--d180-light,#2e7d3a),var(--d180-dark,#12351a))}",
+  ".d180-mapwrap #map .tile.wall{background:radial-gradient(circle at 28% 22%,rgba(190,150,255,.34),transparent 36%),radial-gradient(circle at 74% 30%,rgba(80,220,150,.24),transparent 38%),linear-gradient(160deg,#1b2c4d,#07142e 72%)}",
+  ".d180-mapwrap #map .tile.grass{background:linear-gradient(180deg,rgba(112,220,130,.34),rgba(12,70,34,.58)),repeating-linear-gradient(96deg,transparent 0 5px,rgba(190,255,190,.22) 5px 7px,transparent 7px 12px),linear-gradient(145deg,var(--d180-light,#2e7d3a),var(--d180-dark,#12351a))}",
+  ".d180-mapwrap #map .tile.chest,.d180-mapwrap #map .tile.exit,.d180-mapwrap #map .tile.trainer,.d180-mapwrap #map .tile.boss,.d180-mapwrap #map .tile.merchant,.d180-mapwrap #map .tile.spring,.d180-mapwrap #map .tile.camp,.d180-mapwrap #map .tile.event,.d180-mapwrap #map .tile.stairsDown,.d180-mapwrap #map .tile.stairsUp{background:radial-gradient(circle at 50% 42%,rgba(255,220,120,.38),transparent 52%),linear-gradient(145deg,var(--d180-light,#2e7d3a),var(--d180-dark,#12351a))}",
+  ".d180-mapwrap #map .tile.fog{background:radial-gradient(circle at 24% 28%,rgba(235,240,255,.5),transparent 42%),radial-gradient(circle at 76% 66%,rgba(180,190,235,.42),transparent 46%),linear-gradient(180deg,rgba(31,38,82,.88),rgba(7,12,38,.94));box-shadow:inset 0 0 22px rgba(235,240,255,.2)}",
+  ".d180-mapwrap #map .tile.fog .fogico{display:none}",
+  ".tile-art180{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:1}",
+  ".tile-art180.grass180{opacity:.94;mix-blend-mode:screen}",
+  ".tile-art180.wall180{opacity:.96}",
+  ".tile-art180.chest180{inset:12% 8%;width:84%;height:76%;object-fit:contain;filter:drop-shadow(0 5px 7px rgba(0,0,0,.55)) drop-shadow(0 0 9px rgba(255,203,5,.55))}",
+  ".tile-art180.exit180{inset:-4% -8%;width:116%;height:108%;object-fit:cover;filter:drop-shadow(0 0 12px rgba(255,203,5,.5))}",
+  ".tile-art180.person180{inset:2% 18% 0;width:64%;height:98%;object-fit:contain;z-index:3;filter:drop-shadow(0 6px 6px rgba(0,0,0,.55))}",
+  ".tile-badge180{position:absolute;z-index:4;left:50%;top:48%;transform:translate(-50%,-50%);font-size:28px;line-height:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6)) drop-shadow(0 0 8px rgba(255,220,120,.45));pointer-events:none}",
+  ".tile-alert180{position:absolute;z-index:5;left:50%;top:1px;transform:translateX(-50%);width:19px;height:19px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 28%,#fff7c2,#ffcb05 62%,#c47b00);color:#4d3200;font-size:13px;font-weight:1000;box-shadow:0 0 10px rgba(255,203,5,.75)}",
+  ".tile-label180{position:absolute;z-index:5;left:50%;bottom:2px;transform:translateX(-50%);padding:1px 5px;border-radius:999px;background:rgba(5,10,34,.82);border:1px solid rgba(255,203,5,.65);color:#fff;font-size:9px;font-weight:900;white-space:nowrap}",
+  ".d180-mapwrap #map .tile.player{box-shadow:inset 0 0 0 2px rgba(255,255,255,.72),inset 0 -14px 22px rgba(255,203,5,.2)}",
+  ".d180-mapwrap #map .tile.player::after{content:'';position:absolute;z-index:2;left:16%;right:16%;bottom:5%;height:18%;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 12px rgba(255,255,255,.75),inset 0 0 10px rgba(255,203,5,.5)}",
+  ".d180-mapwrap .player-marker161{z-index:6}",
+  ".d180-fogedge{position:absolute;inset:0;z-index:7;pointer-events:none;background:radial-gradient(ellipse at center,transparent 52%,rgba(225,232,255,.16) 76%,rgba(225,232,255,.48) 100%),linear-gradient(180deg,rgba(225,232,255,.34),transparent 17%,transparent 82%,rgba(225,232,255,.42));mix-blend-mode:screen}",
+  ".d180-chip{position:absolute;z-index:9;display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;border:1px solid rgba(255,203,5,.62);background:linear-gradient(180deg,rgba(24,35,92,.94),rgba(8,15,48,.94));color:#fff;font-size:12px;font-weight:900;box-shadow:0 7px 18px rgba(0,0,0,.36),inset 0 1px rgba(255,255,255,.16)}",
+  ".d180-alliance{left:10px;top:10px}.d180-exit{right:10px;top:10px}",
+  ".d180-maptools{position:absolute;z-index:9;left:9px;right:9px;bottom:9px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}",
+  ".d180-maptools button{min-height:34px;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:900;background:rgba(8,15,48,.9);color:#fff;border:1px solid rgba(174,186,221,.5)}",
+  ".d180-maptools .d180-compass{margin-left:auto;padding:6px 9px;border-radius:999px;background:rgba(8,15,48,.9);border:1px solid rgba(255,203,5,.5);font-size:12px;font-weight:900}",
+  ".d180-controls{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:10px;align-items:start}",
+  ".d180-left{display:grid;gap:8px;min-width:0}",
+  ".d180-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
+  ".d180-action{min-height:60px;padding:6px 3px;border-radius:16px;border:1px solid rgba(255,203,5,.5);background:linear-gradient(180deg,#1c2f74,#0d1a4e);color:#fff;font-size:13px;font-weight:900;box-shadow:inset 0 1px rgba(255,255,255,.16),0 8px 18px rgba(0,0,0,.28)}",
+  ".d180-action span{display:block;font-size:23px;line-height:1.08;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}",
+  ".d180-team{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:7px 6px;border-radius:17px;border:1px solid rgba(255,203,5,.5);background:linear-gradient(180deg,rgba(24,35,92,.96),rgba(8,15,48,.97));box-shadow:inset 0 1px rgba(255,255,255,.14),0 10px 24px rgba(0,0,0,.3)}",
+  ".d180-mon{min-width:0;text-align:center}.d180-mon .sprite-wrap{height:38px;display:grid;place-items:center}.d180-mon .mon-sprite{width:38px;max-width:100%;height:38px;object-fit:contain;filter:drop-shadow(0 4px 5px rgba(0,0,0,.5))}",
+  ".d180-mon b{display:block;font-size:10.5px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.d180-mon small{display:block;font-size:9.5px;color:#c8d5ff;line-height:1.15}",
+  ".d180-hp{height:5px;margin:3px 1px 2px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.18)}.d180-hp i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#35e065,#a6ff7a)}",
+  ".d180-hp i.mid{background:linear-gradient(90deg,#ffb340,#ffe27a)}.d180-hp i.low{background:linear-gradient(90deg,#ff4d4d,#ff9a7a)}",
+  ".d180-right{display:grid;justify-items:center;gap:7px}",
+  ".d180-interact{width:76px;height:76px;min-height:76px;padding:0;border-radius:50%;border:3px solid #ffcb05;background:radial-gradient(circle at 35% 28%,#8b6cff,#3b2a9e 58%,#17104d);color:#ffcb05;font-family:Georgia,serif;font-size:38px;font-weight:1000;box-shadow:0 0 22px rgba(124,77,255,.72),inset 0 2px rgba(255,255,255,.35)}",
+  ".d180-interact-label{margin-top:-17px;padding:3px 10px;border-radius:999px;background:#0d1a4e;border:1px solid rgba(255,203,5,.55);font-size:12px;font-weight:900;z-index:2}",
+  ".d180-dpad{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px);gap:2px;filter:drop-shadow(0 10px 18px rgba(0,0,0,.4))}",
+  ".d180-dpad button{min-height:42px;padding:0;border-radius:11px;border:1px solid rgba(174,186,221,.65);background:linear-gradient(180deg,#2a4070,#101d4e);color:#fff;font-size:19px;font-weight:1000;box-shadow:inset 0 1px rgba(255,255,255,.22)}",
+  ".d180-dpad .d180-center{border-radius:50%;background:radial-gradient(circle at 40% 32%,#fff0a6,#b8860b 62%,#5c3d00);border-color:#ffcb05}",
+  ".d180-dpad .d180-empty{background:transparent;border:0;box-shadow:none}",
+  "@media(max-width:380px){.d180-head{grid-template-columns:42px minmax(0,1fr) auto 38px}.d180-day{display:none}.d180-title b{font-size:17px}.d180-controls{grid-template-columns:minmax(0,1fr) 118px;gap:7px}.d180-dpad{grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,38px)}.d180-dpad button{min-height:38px}.d180-interact{width:68px;height:68px;min-height:68px;font-size:34px}.d180-action{min-height:54px;font-size:12px}.d180-mon .sprite-wrap{height:32px}.d180-mon .mon-sprite{width:32px;height:32px}}",
+  "@media(max-height:700px){.d180{gap:6px}.d180-head{padding:4px 7px}.d180-crest{width:38px;height:38px}.d180-action{min-height:50px}.d180-action span{font-size:19px}.d180-team{padding:5px}.d180-mon .sprite-wrap{height:29px}.d180-mon .mon-sprite{width:29px;height:29px}.d180-interact{width:62px;height:62px;min-height:62px;font-size:31px}.d180-dpad{grid-template-columns:repeat(3,37px);grid-template-rows:repeat(3,37px)}.d180-dpad button{min-height:37px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+function dungeonTeam180(){
+ return '<div class="d180-team" aria-label="Squadra">'+(G.team||[]).map(function(m){
+  const max=statsOf(m)[0], pct=Math.max(0,Math.min(100,Math.round(m.hp/max*100)));
+  const cls=pct>50?"":pct>22?"mid":"low";
+  return '<div class="d180-mon">'+spriteImg(m,"d180-sprite")+
+   '<b>'+esc(monName(m))+'</b><small>Lv. '+m.level+'</small>'+
+   '<div class="d180-hp"><i class="'+cls+'" style="width:'+pct+'%"></i></div>'+
+   '<small>PS '+Math.max(0,m.hp)+'/'+max+'</small></div>';
+ }).join("")+'</div>';
+}
+function interactLabel180(){
+ if(!X||!G)return "Interagisci";
+ const here=X.grid[X.py]&&X.grid[X.py][X.px]&&X.grid[X.py][X.px].t;
+ return here==="stairsDown"?"Scendi":here==="stairsUp"?"Sali":
+  here==="merchant"?"Parla":here==="exit"?"Uscita":"Interagisci";
+}
+function interact180(){
+ if(!X||!G||B)return;
+ const cell=X.grid[X.py]&&X.grid[X.py][X.px];
+ const here=cell&&cell.t;
+ if(here==="stairsDown"){useStairs112(1);return;}
+ if(here==="stairsUp"){useStairs112(-1);return;}
+ if(here==="merchant"){merchantEvent();return;}
+ if(here==="exit"){completeDungeon117();return;}
+ if(["chest","event","spring","camp","trainer","boss"].includes(here)){
+  handleTile(cell);return;
+ }
+ if(typeof checkNpcTrigger112==="function"&&checkNpcTrigger112())return;
+ legend153();
+}
+function coopModal180(){
+ showModal(coopCard165()+
+  '<button class="btn-acc" style="width:100%;margin-top:8px" onclick="closeModal()">Chiudi</button>');
+}
+function decorateMap180(mapHtml){
+ const npcs=(X.npcs||[]).filter(n=>n.floor===X.floor&&!n.done);
+ const parts=mapHtml.split('<div class="tile');
+ for(let i=1;i<parts.length;i++){
+  const idx=i-1,x=idx%X.W,y=Math.floor(idx/X.W);
+  const cell=X.grid[y]&&X.grid[y][x]; if(!cell)continue;
+  const revealed=!!(X.revealed&&X.revealed[y]&&X.revealed[y][x]);
+  const isPlayer=x===X.px&&y===X.py;
+  const npc=npcs.find(n=>n.x===x&&n.y===y);
+  const hasMarker=parts[i].includes("player-marker161")||
+   parts[i].includes("player-marker159");
+  let art="";
+  if(revealed||isPlayer){
+   if(isPlayer)art='<img class="tile-art180 person180" src="ui180/player.webp" alt="">';
+   else if(hasMarker)art="";
+   else if(npc)art='<img class="tile-art180 person180" src="ui180/trainer.webp" alt="">'+
+    '<span class="tile-alert180">'+(npc.ally?"🤝":"!")+'</span>';
+   else if(cell.t==="wall")art='<img class="tile-art180 wall180" src="ui180/tree.webp" alt="">';
+   else if(cell.t==="grass")art='<img class="tile-art180 grass180" src="ui180/grass.webp" alt="">';
+   else if(cell.t==="chest")art='<img class="tile-art180 chest180" src="ui180/chest.webp" alt="">';
+   else if(cell.t==="exit")art='<img class="tile-art180 exit180" src="ui180/exit.webp" alt="">'+
+    '<span class="tile-label180">⬆ Uscita</span>';
+   else if(cell.t==="trainer")art='<img class="tile-art180 person180" src="ui180/trainer.webp" alt="">'+
+    '<span class="tile-alert180">!</span>';
+   else if(cell.t==="stairsDown")art='<span class="tile-badge180">🔽</span>'+
+    '<span class="tile-label180">Scale</span>';
+   else if(cell.t==="stairsUp")art='<span class="tile-badge180">🔼</span>'+
+    '<span class="tile-label180">Scale</span>';
+   else if(TILE_ICONS[cell.t]&&cell.t!=="floor")
+    art='<span class="tile-badge180">'+TILE_ICONS[cell.t]+'</span>';
+  }
+  if(art){
+   const gt=parts[i].indexOf(">");
+   if(gt>=0)parts[i]=parts[i].slice(0,gt+1)+art+parts[i].slice(gt+1);
+  }
+ }
+ return parts.join('<div class="tile');
+}
+function compassChips180(){
+ if(!isOnline140()||!G||!X)return "";
+ let chips="";
+ try{
+  const all=sameFloorPlayers160(cfg140().presence140||[]);
+  const visible=dungeonPlayers140(cfg140().presence140||[]);
+  const visIds=new Set(visible.map(p=>p.slotId));
+  chips=all.filter(p=>!visIds.has(p.slotId)).slice(0,2).map(function(p){
+   const c=compass160(p);
+   return '<span class="d180-compass">'+(isCoopPartner165(p.slotId)?"🤝 ":"🧭 ")+
+    esc(p.name)+" "+c.arrow+" "+c.dist+"</span>";
+  }).join("");
+ }catch(e){}
+ return chips;
+}
+const _viewExplore180=viewExplore;
+viewExplore=function(){
+ const raw=_viewExplore180();
+ if(!X||!G)return raw;
+ const found=extractMap165(raw); if(!found)return raw;
+ const th=DUNGEON_THEMES[X.themeType]||{};
+ const floors=(X.floors&&X.floors.length)||1;
+ const rem=isOnline140()?timerRemaining140():null;
+ const room=isOnline140()?dungeonRoomInfo162():null;
+ const vw=(typeof window!=="undefined"&&window.innerWidth)||390;
+ const vh=(typeof window!=="undefined"&&window.innerHeight)||844;
+ const tile=Math.max(50,Math.min(60,(Math.min(vw,430)-20)/7.4));
+ const visCols=Math.max(1,(Math.min(vw,430)-20)/tile);
+ const visRows=Math.max(1,(vh-300)/tile);
+ const clampCam=(pos,total,vis)=>vis>=total?total/2:
+  Math.max(vis/2,Math.min(total-vis/2,pos+.5));
+ const camx=clampCam(X.px,X.W,visCols),camy=clampCam(X.py,X.H,visRows);
+ let mapHtml=decorateMap180(found.map);
+ mapHtml=mapHtml.replace('<div id="map" style="',
+  '<div id="map" style="--tile180:'+tile.toFixed(1)+'px;--cols167:'+X.W+
+  ';--rows167:'+X.H+';--camx167:'+camx+';--camy167:'+camy+';');
+ mapHtml=mapHtml.replace(/--camx167:[^;]+;/,'--camx167:'+camx+';')
+  .replace(/--camy167:[^;]+;/,'--camy167:'+camy+';');
+ const full=!!G.dungeonFull167;
+ let exitChip="";
+ for(let y=0;y<X.H&&!exitChip;y++)for(let x=0;x<X.W;x++){
+  const t=X.grid[y][x].t;
+  if(X.revealed&&X.revealed[y]&&X.revealed[y][x]&&
+     (t==="exit"||t==="stairsDown"))
+   exitChip='<span class="d180-chip d180-exit">'+
+    (t==="exit"?"⬆ Uscita":"🔽 Scale")+'</span>';
+ }
+ const onlineTools=isOnline140()
+  ? '<button onclick="coopModal180()">🤝 Comunella</button>'+
+    '<button onclick="go(\'chat140\')">💬 Chat'+chatBadge140()+'</button>'
+  : '<button onclick="legend153()">🗺️ Legenda</button>';
+ const sub="Dungeon Pokémon · "+esc(X.themeType||"")+" · "+
+  exploredPct112()+"% esplorato"+
+  (rem!==null?" · ⏱️ "+fmtClock140(rem):"")+
+  (room?" · Stanza "+room.room:"");
+ return '<section class="d180" style="--d180-light:'+
+  ((th.colori&&th.colori[0])||"#2e7d3a")+';--d180-dark:'+
+  ((th.colori&&th.colori[1])||"#12351a")+'">'+
+  '<header class="d180-head"><span class="d180-crest">'+
+   allianceLogo133(G.alliance,38)+'</span>'+
+   '<span class="d180-title"><b>'+esc(th.nome||"Dungeon")+'</b>'+
+   '<span>'+sub+'</span></span>'+
+   '<span class="d180-pill">🌿 Piano '+((X.floor||0)+1)+'/'+floors+'</span>'+
+   '<span class="d180-pill d180-day">☀️ Giorno '+G.day+'</span>'+
+   '<button class="d180-gear" aria-label="Impostazioni" '+
+   'onclick="go(\'impostazioni\')">⚙️</button></header>'+
+  '<div class="d180-mapwrap"><div class="dungeon-map167'+
+   (full?' full167':'')+'">'+mapHtml+'</div>'+
+   '<div class="d180-fogedge"></div>'+
+   '<span class="d180-chip d180-alliance">'+allianceLogo133(G.alliance,24)+
+   ' Alleanza '+esc(G.alliance||"")+'</span>'+exitChip+
+   '<div class="d180-maptools">'+onlineTools+
+   '<button onclick="retreatExploration()">🏳️ Ritirati</button>'+
+   compassChips180()+'</div></div>'+
+  '<div class="d180-controls"><div class="d180-left">'+
+   '<div class="d180-actions">'+
+   '<button class="d180-action" onclick="go(\'squadra\')"><span>👥</span>Squadra</button>'+
+   '<button class="d180-action" onclick="go(\'inventario\')"><span>🎒</span>Zaino</button>'+
+   '<button class="d180-action" onclick="toggleDungeonCam167()"><span>🗺️</span>'+
+    (full?'Zoom':'Mappa')+'</button></div>'+
+   dungeonTeam180()+'</div>'+
+   '<div class="d180-right">'+
+   '<button class="d180-interact" aria-label="'+interactLabel180()+
+    '" onclick="interact180()">A</button>'+
+   '<span class="d180-interact-label">'+interactLabel180()+'</span>'+
+   '<div class="d180-dpad" aria-label="Movimento">'+
+   '<span class="d180-empty"></span><button aria-label="Su" onclick="movePlayer(0,-1)">▲</button><span class="d180-empty"></span>'+
+   '<button aria-label="Sinistra" onclick="movePlayer(-1,0)">◀</button>'+
+   '<span class="d180-center"></span>'+
+   '<button aria-label="Destra" onclick="movePlayer(1,0)">▶</button>'+
+   '<span class="d180-empty"></span><button aria-label="Giù" onclick="movePlayer(0,1)">▼</button><span class="d180-empty"></span>'+
+   '</div></div></div></section>';
+};
+const _render180=render;
+render=function(){
+ const r=_render180.apply(this,arguments);
+ try{
+  if(document.body&&document.body.classList)
+   document.body.classList.toggle("dungeon-mode180",
+    screen==="esplora"&&!!X&&!B);
+ }catch(e){}
+ return r;
+};
+
+// PATCH_V181 — Dungeon leggibile, grafica pubblica.
+// Niente illustrazioni sovrapposte alle tile e niente nebbia a pattern:
+// fondi solidi, colori distinti, simboli grandi, nome completo,
+// niente pulsante A. Squadra/Zaino tornano esattamente al dungeon.
+const PATCH_V181 = true;
+let dungeonReturn181 = false;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v181-private";
+ st.textContent=[
+  ".d180-head{grid-template-columns:44px minmax(0,1fr) auto 40px;gap:8px;padding:7px 9px}",
+  ".d180-title b{font-size:20px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}",
+  ".d180-title span{font-size:11.5px;white-space:normal;overflow:visible;text-overflow:clip}",
+  ".d180-mapwrap{background:#33415f;background-image:none;border-color:rgba(255,203,5,.72);box-shadow:0 14px 34px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.14)}",
+  ".d180-fogedge{display:none!important}",
+  ".d180-mapwrap #map .tile{cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:inset 0 0 0 1px rgba(15,23,42,.28)}",
+  ".d180-mapwrap #map .tile.floor{background:#d8c9a3}",
+  ".d180-mapwrap #map .tile.grass{background:#2f9e44}",
+  ".d180-mapwrap #map .tile.wall{background:#26324d}",
+  ".d180-mapwrap #map .tile.chest{background:#f2b544}",
+  ".d180-mapwrap #map .tile.exit{background:#ffe066;box-shadow:inset 0 0 0 3px #fff3bf,inset 0 0 0 5px #d97706}",
+  ".d180-mapwrap #map .tile.trainer{background:#7c3aed}",
+  ".d180-mapwrap #map .tile.boss{background:#b91c1c}",
+  ".d180-mapwrap #map .tile.merchant{background:#0f766e}",
+  ".d180-mapwrap #map .tile.spring{background:#38bdf8}",
+  ".d180-mapwrap #map .tile.camp{background:#65a30d}",
+  ".d180-mapwrap #map .tile.enemyCamp{background:#dc2626}",
+  ".d180-mapwrap #map .tile.event{background:#a855f7}",
+  ".d180-mapwrap #map .tile.stairsDown{background:#2563eb}",
+  ".d180-mapwrap #map .tile.stairsUp{background:#f97316}",
+  ".d180-mapwrap #map .tile.fog{background:#52617f;box-shadow:inset 0 0 0 1px rgba(226,232,240,.16)}",
+  ".d180-mapwrap #map .tile.memory{filter:brightness(.84) saturate(.78)}",
+  ".d180-mapwrap #map .tile.near{filter:none}",
+  ".d180-mapwrap #map .tile.player{background:#facc15;box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 6px #2563eb}",
+  ".tile-symbol181{position:absolute;inset:0;z-index:3;display:grid;place-items:center;font-size:31px;line-height:1;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}",
+  ".tile-symbol181.player181{font-size:34px}",
+  ".tile-symbol181.wall181{font-size:27px;opacity:.96}",
+  ".tile-symbol181.grass181{font-size:30px}",
+  ".d180-mapwrap .tile-art180{display:none!important}",
+  ".d180-mapwrap .tile-label180{z-index:6;bottom:2px;padding:2px 6px;font-size:9.5px;letter-spacing:.02em}",
+  ".d180-mapwrap .tile-alert180{z-index:6;width:20px;height:20px;font-size:14px}",
+  ".d180-legend181{display:flex;justify-content:space-between;gap:4px;padding:5px 8px;border-radius:13px;background:rgba(13,26,78,.94);border:1px solid rgba(174,186,221,.42);color:#fff;font-size:11px;font-weight:850;white-space:nowrap;overflow:hidden}",
+  ".d180-controls{grid-template-columns:minmax(0,1fr) 148px;gap:9px}",
+  ".d180-right{align-content:center;min-height:100%}",
+  ".d180-dpad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:3px}",
+  ".d180-dpad button{min-height:46px;font-size:21px;border-radius:13px}",
+  ".dungeon-back181{position:sticky;top:54px;z-index:35;display:block;width:100%;min-height:54px;margin:0 0 12px;padding:12px 14px;border-radius:16px;border:2px solid #ffcb05;background:linear-gradient(180deg,#ffe066,#ffcb05);color:#201600;font-size:18px;font-weight:1000;box-shadow:0 10px 24px rgba(0,0,0,.32)}",
+  "@media(max-width:380px){.d180-head{grid-template-columns:42px minmax(0,1fr) auto 38px}.d180-title b{font-size:18px}.d180-pill{padding:6px 7px;font-size:11px}.d180-controls{grid-template-columns:minmax(0,1fr) 136px}.d180-dpad{grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px)}.d180-dpad button{min-height:42px}.tile-symbol181{font-size:28px}.d180-legend181{font-size:10px;padding:5px 6px}}",
+  "@media(max-height:700px){.d180-title b{font-size:17px}.d180-legend181{padding:3px 7px}.d180-dpad{grid-template-columns:repeat(3,41px);grid-template-rows:repeat(3,41px)}.d180-dpad button{min-height:41px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+function tileSymbol181(cell,isPlayer,npc){
+ if(isPlayer)return '<span class="tile-symbol181 player181" aria-hidden="true">🧑</span>';
+ if(npc)return '<span class="tile-symbol181" aria-hidden="true">'+
+  (npc.ally?"🤝":"⚔️")+'</span>';
+ const icons={floor:"",grass:"🌿",wall:"🪨",chest:"🧰",exit:"🚪",
+  trainer:"🧢",boss:"👹",merchant:"🧙",spring:"⛲",camp:"⛺",
+  enemyCamp:"🏕️",event:"❓",stairsDown:"⬇️",stairsUp:"⬆️"};
+ const icon=icons[cell.t]!==undefined?icons[cell.t]:(TILE_ICONS[cell.t]||"");
+ if(!icon)return "";
+ return '<span class="tile-symbol181 '+cell.t+'181" aria-hidden="true">'+
+  icon+'</span>';
+}
+function decorateMap181(mapHtml){
+ const npcs=(X.npcs||[]).filter(n=>n.floor===X.floor&&!n.done);
+ const parts=mapHtml.split('<div class="tile');
+ for(let i=1;i<parts.length;i++){
+  const idx=i-1,x=idx%X.W,y=Math.floor(idx/X.W);
+  const cell=X.grid[y]&&X.grid[y][x];if(!cell)continue;
+  const revealed=!!(X.revealed&&X.revealed[y]&&X.revealed[y][x]);
+  const isPlayer=x===X.px&&y===X.py;
+  const npc=npcs.find(n=>n.x===x&&n.y===y);
+  const hasMarker=parts[i].includes("player-marker161")||
+   parts[i].includes("player-marker159");
+  // Via le illustrazioni v1.80: restano solo marker online, badge e label.
+  parts[i]=parts[i].replace(/<img class="tile-art180[^>]*>/g,"")
+   .replace(/<span class="fogico">[\s\S]*?<\/span>/g,"")
+   .replace(/<span class="tile-badge180">[\s\S]*?<\/span>/g,"");
+  const gt=parts[i].indexOf(">");
+  if(gt<0)continue;
+  const label=isPlayer?"Tu":!revealed?"Casella non esplorata":
+   npc?(npc.ally?"Alleato":"Rivale"):cell.t;
+  parts[i]=parts[i].slice(0,gt)+
+   ' role="button" aria-label="'+esc(label)+
+   '" onclick="tapTile181('+x+','+y+')"'+parts[i].slice(gt);
+  if(revealed||isPlayer){
+   const symbol=hasMarker?"":tileSymbol181(cell,isPlayer,npc);
+   if(symbol){
+    const ngt=parts[i].indexOf(">");
+    parts[i]=parts[i].slice(0,ngt+1)+symbol+parts[i].slice(ngt+1);
+   }
+  }
+ }
+ return parts.join('<div class="tile');
+}
+function tapTile181(x,y){
+ if(!X||!G||B||screen!=="esplora")return;
+ if(x===X.px&&y===X.py){
+  const here=X.grid[y][x].t;
+  if(here==="stairsDown"){useStairs112(1);return;}
+  if(here==="stairsUp"){useStairs112(-1);return;}
+  if(here==="merchant"){merchantEvent();return;}
+  if(typeof checkNpcTrigger112==="function")checkNpcTrigger112();
+  return;
+ }
+ const cell=X.grid[y]&&X.grid[y][x];
+ if(!cell||!(X.revealed&&X.revealed[y]&&X.revealed[y][x])){
+  toast("🌫️ Casella non ancora esplorata: avvicinati con le frecce.");return;
+ }
+ if(cell.t==="wall"){toast("🪨 Ostacolo: non puoi passarci.");return;}
+ const dx=x-X.px,dy=y-X.py;
+ if(Math.abs(dx)+Math.abs(dy)===1){movePlayer(dx,dy);return;}
+ // Tocco lontano: un passo lungo il percorso già esplorato più breve.
+ const key=(a,b)=>a+","+b,prev={},seen=new Set([key(X.px,X.py)]),
+  queue=[[X.px,X.py]];
+ while(queue.length){
+  const cur=queue.shift(),cx=cur[0],cy=cur[1];
+  if(cx===x&&cy===y)break;
+  for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const nx=cx+d[0],ny=cy+d[1],k=key(nx,ny);
+   if(nx<0||ny<0||nx>=X.W||ny>=X.H||seen.has(k))continue;
+   if(!(X.revealed[ny]&&X.revealed[ny][nx]))continue;
+   if(X.grid[ny][nx].t==="wall")continue;
+   seen.add(k);prev[k]=[cx,cy];queue.push([nx,ny]);
+  }
+ }
+ if(!prev[key(x,y)]){
+  toast("🧭 Nessun percorso esplorato fin lì: usa le frecce.");return;
+ }
+ let step=[x,y];
+ while(prev[key(step[0],step[1])]&&
+       !(prev[key(step[0],step[1])][0]===X.px&&
+         prev[key(step[0],step[1])][1]===X.py))
+  step=prev[key(step[0],step[1])];
+ movePlayer(step[0]-X.px,step[1]-X.py);
+}
+function returnDungeon181(){
+ dungeonReturn181=false;
+ if(X&&G){screen="esplora";render();if(window.scrollTo)window.scrollTo(0,0);}
+}
+function dungeonBackBar181(){
+ const active=X&&G&&X.active&&X.day===G.day&&!B;
+ if(!active&&!dungeonReturn181)return "";
+ const th=DUNGEON_THEMES[X.themeType]||{};
+ return '<button class="dungeon-back181" onclick="returnDungeon181()">'+
+  '← Torna al dungeon · '+esc(th.nome||"Dungeon")+'</button>';
+}
+const _go181=go;
+go=function(s){
+ if(screen==="esplora"&&(s==="squadra"||s==="inventario"))
+  dungeonReturn181=true;
+ if(s==="esplora")dungeonReturn181=false;
+ return _go181.apply(this,arguments);
+};
+const _viewTeam181=viewTeam;
+viewTeam=function(){return dungeonBackBar181()+_viewTeam181();};
+const _viewInventory181=viewInventory;
+viewInventory=function(){return dungeonBackBar181()+_viewInventory181();};
+
+const _viewExplore181=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore181();
+ if(!X||!G)return html;
+ const th=DUNGEON_THEMES[X.themeType]||{};
+ // Header: nome completo, niente pill Giorno duplicata.
+ html=html.replace(/<span class="d180-pill d180-day">[\s\S]*?<\/span>/,"");
+ html=html.replace(/<span class="d180-title"><b>[\s\S]*?<\/b><span>[\s\S]*?<\/span><\/span>/,
+  '<span class="d180-title"><b>'+esc(th.nome||"Dungeon")+'</b><span>'+
+  esc(X.themeType||"")+' · Giorno '+G.day+' · '+
+  exploredPct112()+'% esplorato</span></span>');
+ // Via chip alleanza e velo nebbia: rubavano spazio e confondevano.
+ html=html.replace(/<span class="d180-chip d180-alliance">[\s\S]*? Alleanza [^<]*<\/span>/,"")
+  .replace('<div class="d180-fogedge"></div>',"");
+ // Mappa ricostruita nei contenuti: simboli chiari, tile toccabili.
+ const found=extractMap165(html);
+ if(found){
+  let mapHtml=decorateMap181(found.map);
+  const vw=(typeof window!=="undefined"&&window.innerWidth)||390;
+  const vh=(typeof window!=="undefined"&&window.innerHeight)||844;
+  const tile=Math.max(46,Math.min(52,(Math.min(vw,430)-20)/8));
+  const visCols=Math.max(1,(Math.min(vw,430)-20)/tile);
+  const visRows=Math.max(1,(vh-286)/tile);
+  const clampCam=(pos,total,vis)=>vis>=total?total/2:
+   Math.max(vis/2,Math.min(total-vis/2,pos+.5));
+  const camx=clampCam(X.px,X.W,visCols),camy=clampCam(X.py,X.H,visRows);
+  mapHtml=mapHtml.replace(/--tile180:[^;]+;/,'--tile180:'+tile.toFixed(1)+'px;')
+   .replace(/--camx167:[^;]+;/,'--camx167:'+camx+';')
+   .replace(/--camy167:[^;]+;/,'--camy167:'+camy+';');
+  html=html.replace(found.map,function(){return mapHtml;});
+ }
+ // Niente pulsante A: interazioni automatiche o tocco sulla casella.
+ html=html.replace(/<button class="d180-interact"[\s\S]*?<\/button>\s*<span class="d180-interact-label">[\s\S]*?<\/span>/,"");
+ // Legenda minima sempre visibile.
+ html=html.replace('<div class="d180-controls">',
+  '<div class="d180-legend181" aria-label="Legenda mappa">'+
+  '<span>🧑 Tu</span><span>🌿 Erba</span><span>🪨 Ostacolo</span>'+
+  '<span>🧰 Forziere</span><span>🚪 Uscita</span></div>'+
+  '<div class="d180-controls">');
+ return html;
+};
+
+// PATCH_V182 — Mappa intera leggibile, Lv. ovunque nelle
+// etichette, dungeon personalizzati per tema. grafica pubblica.
+const PATCH_V182 = true;
+const DUNGEON_STYLE182 = {
+ Normale:{floor:"#b7c77a",wall:"#5f7040",grass:"#4e9b47",suolo:"prato",
+  wallIcon:"🌳",wallLabel:"Siepi",grassIcon:"🌾",grassLabel:"Erba alta"},
+ Fuoco:{floor:"#8a5a44",wall:"#402b28",grass:"#c2410c",suolo:"cenere",
+  wallIcon:"🪨",wallLabel:"Rocce",grassIcon:"🔥",grassLabel:"Braci"},
+ Acqua:{floor:"#ecd39a",wall:"#2f6f8f",grass:"#2a9d8f",suolo:"sabbia",
+  wallIcon:"🪨",wallLabel:"Scogli",grassIcon:"🪸",grassLabel:"Alghe"},
+ Erba:{floor:"#8fbf6f",wall:"#31572c",grass:"#2f9e44",suolo:"sottobosco",
+  wallIcon:"🌲",wallLabel:"Alberi",grassIcon:"🌿",grassLabel:"Erba alta"},
+ Elettro:{floor:"#a8b0b8",wall:"#475569",grass:"#eab308",suolo:"cemento",
+  wallIcon:"⚙️",wallLabel:"Macchine",grassIcon:"⚡",grassLabel:"Cavi"},
+ Ghiaccio:{floor:"#e8f4f8",wall:"#6ea8c4",grass:"#a5d8e6",suolo:"neve",
+  wallIcon:"🧊",wallLabel:"Ghiaccio",grassIcon:"❄️",grassLabel:"Neve alta"},
+ Lotta:{floor:"#d6b48c",wall:"#7c4a2d",grass:"#b7791f",suolo:"tatami",
+  wallIcon:"🪵",wallLabel:"Legno",grassIcon:"🌾",grassLabel:"Erba alta"},
+ Veleno:{floor:"#8a9a5b",wall:"#4d5d3a",grass:"#7e57c2",suolo:"fango",
+  wallIcon:"🎋",wallLabel:"Canne",grassIcon:"🍄",grassLabel:"Funghi"},
+ Terra:{floor:"#e0aa6e",wall:"#9c5a2e",grass:"#5f8f4e",suolo:"sabbia rossa",
+  wallIcon:"🪨",wallLabel:"Dune",grassIcon:"🌵",grassLabel:"Cactus"},
+ Volante:{floor:"#cbd5e1",wall:"#64748b",grass:"#7fb069",suolo:"roccia chiara",
+  wallIcon:"⛰️",wallLabel:"Scogliere",grassIcon:"🌾",grassLabel:"Erba alta"},
+ Psico:{floor:"#cbb7d9",wall:"#6d28d9",grass:"#ec4899",suolo:"pietra viola",
+  wallIcon:"🏛️",wallLabel:"Colonne",grassIcon:"🔮",grassLabel:"Cristalli"},
+ Coleottero:{floor:"#77a95c",wall:"#2f5d33",grass:"#3f9142",suolo:"giungla",
+  wallIcon:"🌴",wallLabel:"Liane",grassIcon:"🌿",grassLabel:"Foglie"},
+ Roccia:{floor:"#b8a88f",wall:"#6b5d4f",grass:"#7d8f57",suolo:"ghiaia",
+  wallIcon:"🪨",wallLabel:"Massi",grassIcon:"🌾",grassLabel:"Arbusti"},
+ Spettro:{floor:"#8b93a7",wall:"#3f3d56",grass:"#6d6a9f",suolo:"terra grigia",
+  wallIcon:"🪦",wallLabel:"Lapidi",grassIcon:"🌫️",grassLabel:"Nebbia"},
+ Drago:{floor:"#8b7bb8",wall:"#43386b",grass:"#7c3aed",suolo:"roccia viola",
+  wallIcon:"🪨",wallLabel:"Stalattiti",grassIcon:"✨",grassLabel:"Cristalli"},
+ Buio:{floor:"#6b7280",wall:"#27272a",grass:"#4c1d95",suolo:"pietra scura",
+  wallIcon:"🏰",wallLabel:"Mura",grassIcon:"🌑",grassLabel:"Ombre"},
+ Acciaio:{floor:"#aeb8c2",wall:"#52606d",grass:"#d97706",suolo:"metallo",
+  wallIcon:"⚙️",wallLabel:"Macchine",grassIcon:"🔩",grassLabel:"Rottami"},
+ Folletto:{floor:"#b9df9a",wall:"#7c5c8f",grass:"#f472b6",suolo:"prato fiorito",
+  wallIcon:"🌸",wallLabel:"Alberi",grassIcon:"🌸",grassLabel:"Fiori"}
+};
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v182-private";
+ st.textContent=[
+  ".d180-mapwrap #map .tile.floor{background:var(--floor182,#d8c9a3)}",
+  ".d180-mapwrap #map .tile.wall{background:var(--wall182,#26324d)}",
+  ".d180-mapwrap #map .tile.grass{background:var(--grass182,#2f9e44)}",
+  ".d180.full182 .d180-mapwrap{position:fixed;inset:0;z-index:90;border:0;border-radius:0;background:#0b1533}",
+  ".d180.full182 .dungeon-map167{position:absolute;inset:66px 6px 58px;overflow:hidden;background:radial-gradient(circle at 50% 45%,#1d2c55,#0b1533 72%)}",
+  ".d180.full182 #map{left:50%!important;top:50%!important;width:calc(var(--cols167,16)*var(--fulltile182,22px))!important;height:calc(var(--rows167,10)*var(--fulltile182,22px))!important;transform:translate(-50%,-50%)!important;box-shadow:0 0 0 2px rgba(255,203,5,.75),0 18px 44px rgba(0,0,0,.5)}",
+  ".d180.full182 #map .tile.fog{background:#465a7d}",
+  ".d180.full182 .tile-symbol181{font-size:calc(var(--fulltile182,22px)*.72)}",
+  ".d180.full182 .tile-symbol181.player181{font-size:calc(var(--fulltile182,22px)*.82)}",
+  ".d180.full182.tiny182 .tile-label180{display:none}",
+  ".d180.full182.tiny182 .tile-alert180{width:13px;height:13px;font-size:9px}",
+  ".map-top182{position:absolute;z-index:12;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:8px}",
+  ".map-top182 b{flex:1;min-width:0;padding:10px 12px;border-radius:15px;background:rgba(8,15,48,.94);border:1px solid rgba(174,186,221,.5);color:#fff;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".map-top182 button{min-height:44px;padding:8px 14px;border-radius:15px;border:2px solid #ffcb05;background:linear-gradient(180deg,#ffe066,#ffcb05);color:#201600;font-size:15px;font-weight:1000}",
+  ".map-hint182{position:absolute;z-index:12;left:10px;right:10px;bottom:10px;padding:8px 10px;border-radius:14px;background:rgba(8,15,48,.94);border:1px solid rgba(174,186,221,.5);color:#fff;font-size:12px;font-weight:850;text-align:center}",
+  ".d180.full182 .d180-maptools{bottom:48px}",
+  ".d180.full182 .d180-exit{top:66px}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+function levelLabels182(html){
+ return String(html)
+  .replace(/\bNv\.\s*/g,"Lv. ")
+  .replace(/Livello massimo/g,"Lv. massimo")
+  .replace(/EsploraKit livello /g,"EsploraKit Lv. ")
+  .replace(/Migliora al livello /g,"Migliora al Lv. ")
+  .replace(/>Livello</g,">Lv.<")
+  .replace(/\bLivello (?=\d)/g,"Lv. ");
+}
+const _viewExplore182=viewExplore;
+viewExplore=function(){
+ let html=levelLabels182(_viewExplore182());
+ if(!X||!G)return html;
+ const style=DUNGEON_STYLE182[X.themeType]||DUNGEON_STYLE182.Normale;
+ const th=DUNGEON_THEMES[X.themeType]||{};
+ const full=!!G.dungeonFull167;
+ const vw=(typeof window!=="undefined"&&window.innerWidth)||390;
+ const vh=(typeof window!=="undefined"&&window.innerHeight)||844;
+ const fullTile=Math.max(12,Math.floor(Math.min((vw-16)/Math.max(1,X.W),
+  (vh-150)/Math.max(1,X.H))*10)/10);
+ // Tema visivo sulla sezione: suolo, ostacoli ed erba alta coerenti.
+ html=html.replace('<section class="d180" style="',
+  '<section class="d180'+(full?" full182":"")+
+  (full&&fullTile<19?" tiny182":"")+'" data-theme182="'+
+  esc(X.themeType||"")+'" style="--floor182:'+style.floor+
+  ';--wall182:'+style.wall+';--grass182:'+style.grass+';');
+ html=html.replace("% esplorato","% esplorato · suolo "+style.suolo);
+ // Simboli tematici su ostacoli ed erba alta, anche in legenda.
+ html=html.replace(/(<span class="tile-symbol181 wall181"[^>]*>)🪨(<\/span>)/g,
+   "$1"+style.wallIcon+"$2")
+  .replace(/(<span class="tile-symbol181 grass181"[^>]*>)🌿(<\/span>)/g,
+   "$1"+style.grassIcon+"$2")
+  .replace("<span>🌿 Erba</span><span>🪨 Ostacolo</span>",
+   "<span>"+style.grassIcon+" "+style.grassLabel+"</span><span>"+
+   style.wallIcon+" "+style.wallLabel+"</span>");
+ if(full){
+  // Vista intera dedicata: tutta la griglia, centrata e dimensionata
+  // sul viewport reale; niente più mappa piccola in un angolo.
+  html=html.replace('<div id="map" style="',
+   '<div id="map" style="--fulltile182:'+fullTile.toFixed(1)+'px;');
+  html=html.replace('<div class="d180-mapwrap">',
+   '<div class="d180-mapwrap"><div class="map-top182"><b>🗺️ Mappa intera · '+
+   esc(th.nome||"Dungeon")+' · Piano '+((X.floor||0)+1)+'</b>'+
+   '<button onclick="toggleDungeonCam167()">🔍 Zoom</button></div>'+
+   '<div class="map-hint182">🧑 Tu · '+style.grassIcon+" "+
+   style.grassLabel+' · '+style.wallIcon+" "+style.wallLabel+
+   ' · 🧰 Forziere · 🚪 Uscita · grigio-blu = non esplorato</div>');
+ }
+ return html;
+};
+
+// PATCH_V183 — Dungeon pixel art coerente, grafica pubblica.
+// Tile 32x32 originali per 18 temi, oggetti/giocatore pixel, nebbia a
+// nuvolette morbide semitrasparenti. Niente emoji generiche sulla mappa.
+const PATCH_V183 = true;
+const DUNGEON_SLUG183 = {
+ Normale:"normale",Fuoco:"fuoco",Acqua:"acqua",Erba:"erba",
+ Elettro:"elettro",Ghiaccio:"ghiaccio",Lotta:"lotta",Veleno:"veleno",
+ Terra:"terra",Volante:"volante",Psico:"psico",Coleottero:"coleottero",
+ Roccia:"roccia",Spettro:"spettro",Drago:"drago",Buio:"buio",
+ Acciaio:"acciaio",Folletto:"folletto"
+};
+const TILE_OBJECT183 = {
+ chest:"chest",exit:"exit",trainer:"trainer",boss:"boss",
+ merchant:"merchant",spring:"spring",camp:"camp",enemyCamp:"enemy-camp",
+ event:"event",stairsDown:"stairs-down",stairsUp:"stairs-up"
+};
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v183-private";
+ st.textContent=[
+  ".d180-mapwrap #map .tile{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;image-rendering:pixelated;box-shadow:inset 0 0 0 1px rgba(15,23,42,.22)}",
+  ".d180-mapwrap #map .tile.fog{background-color:#2b3a5c!important}",
+  ".d180-mapwrap #map .tile.memory{filter:brightness(.88) saturate(.9)}",
+  ".d180-mapwrap #map .tile.player{box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 6px #2563eb}",
+  ".pixel183{position:absolute;z-index:4;left:7%;top:5%;width:86%;height:90%;object-fit:contain;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 2px 1px rgba(0,0,0,.38))}",
+  ".pixel183.player183{left:10%;top:2%;width:80%;height:96%}",
+  ".d180-mapwrap .tile-symbol181,.d180-mapwrap .tile-art180{display:none!important}",
+  ".d180-mapwrap .tile-label180{z-index:7}",
+  ".legend183{display:flex;align-items:center;gap:5px}",
+  ".legend183 img,.map-hint183 img{width:20px;height:20px;object-fit:contain;image-rendering:pixelated;vertical-align:-5px}",
+  ".d180-legend181 .legend183{white-space:nowrap}",
+  ".d180-action span img,.d180-gear img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}",
+  ".d180-maptools button img{width:18px;height:18px;object-fit:contain;image-rendering:pixelated;vertical-align:-4px;margin-right:4px}",
+  ".d180.full182 .pixel183{filter:none}",
+  "@media(max-width:380px){.legend183 img{width:17px;height:17px}.d180-legend181{gap:2px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+function pixelImg183(name,cls){
+ return '<img class="'+(cls||"pixel183")+'" src="ui183/'+name+
+  '.png" alt="" aria-hidden="true">';
+}
+function decoratePixel183(mapHtml){
+ const slug=DUNGEON_SLUG183[X.themeType]||"normale";
+ const npcs=(X.npcs||[]).filter(n=>n.floor===X.floor&&!n.done);
+ const parts=mapHtml.split('<div class="tile');
+ for(let i=1;i<parts.length;i++){
+  const idx=i-1,x=idx%X.W,y=Math.floor(idx/X.W);
+  const cell=X.grid[y]&&X.grid[y][x];if(!cell)continue;
+  const revealed=!!(X.revealed&&X.revealed[y]&&X.revealed[y][x]);
+  const isPlayer=x===X.px&&y===X.py;
+  const npc=npcs.find(n=>n.x===x&&n.y===y);
+  const hasMarker=parts[i].includes("player-marker161")||
+   parts[i].includes("player-marker159");
+  // Via emoji e vecchie illustrazioni: solo asset pixel v1.83.
+  parts[i]=parts[i]
+   .replace(/<span class="tile-symbol181[^"]*"[^>]*>[\s\S]*?<\/span>/g,"")
+   .replace(/<img class="tile-art180[^>]*>/g,"")
+   .replace(/<span class="fogico">[\s\S]*?<\/span>/g,"")
+   .replace(/<span class="tile-badge180">[\s\S]*?<\/span>/g,"")
+   .replace(/[🧑🌿🪨🧰🚪🧢👹🧙⛲⛺🏕❓⬇⬆🌫🏰🌑🤝⚔️]/g,"")
+   .replace(/<span class="tile-alert180">[\s\S]*?<\/span>/g,
+     npc?'<span class="tile-alert180">'+(npc.ally?"+":"!")+'</span>':"")
+   .replace(/<span class="tile-label180">⬆ Uscita<\/span>/g,
+     '<span class="tile-label180">Uscita</span>');
+  let bg;
+  if(!revealed&&!isPlayer)bg="fog-"+((x*7+y*13)%4);
+  else if(cell.t==="wall")bg=slug+"-wall";
+  else if(cell.t==="grass")bg=slug+"-grass";
+  else bg=slug+"-floor";
+  const gt=parts[i].indexOf(">");
+  if(gt<0)continue;
+  let opening=parts[i].slice(0,gt);
+  if(/ style="/.test(opening))
+   opening=opening.replace(/ style="/,
+     ' style="background-image:url(\'ui183/'+bg+'.png\');');
+  else opening+=' style="background-image:url(\'ui183/'+bg+'.png\')"';
+  let overlay="";
+  if(isPlayer)overlay=pixelImg183("player","pixel183 player183");
+  else if(revealed&&npc&&!hasMarker)overlay=pixelImg183("trainer");
+  else if(revealed&&TILE_OBJECT183[cell.t])
+   overlay=pixelImg183(TILE_OBJECT183[cell.t]);
+  parts[i]=opening+parts[i].slice(gt,gt+1)+overlay+parts[i].slice(gt+1);
+ }
+ return parts.join('<div class="tile');
+}
+const _viewExplore183=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore183();
+ if(!X||!G)return html;
+ const slug=DUNGEON_SLUG183[X.themeType]||"normale";
+ const style=DUNGEON_STYLE182[X.themeType]||DUNGEON_STYLE182.Normale;
+ const found=extractMap165(html);
+ if(found)html=html.replace(found.map,function(){
+  return decoratePixel183(found.map);});
+ const legend='<div class="d180-legend181" aria-label="Legenda mappa">'+
+  '<span class="legend183">'+pixelImg183("player","")+'Tu</span>'+
+  '<span class="legend183">'+pixelImg183(slug+"-grass","")+
+   esc(style.grassLabel)+'</span>'+
+  '<span class="legend183">'+pixelImg183(slug+"-wall","")+
+   esc(style.wallLabel)+'</span>'+
+  '<span class="legend183">'+pixelImg183("chest","")+'Forziere</span>'+
+  '<span class="legend183">'+pixelImg183("exit","")+'Uscita</span></div>';
+ html=html.replace(/<div class="d180-legend181"[\s\S]*?<\/div>/,legend);
+ // Pulsanti dungeon: icone pixel, niente emoji generiche.
+ html=html
+  .replace(/<span>👥<\/span>Squadra/g,
+    '<span>'+pixelImg183("player","")+'</span>Squadra')
+  .replace(/<span>🎒<\/span>Zaino/g,
+    '<span>'+pixelImg183("bag","")+'</span>Zaino')
+  .replace(/(<button class="d180-action" onclick="toggleDungeonCam167\(\)"><span>)[\s\S]*?(<\/span>)/,
+    "$1"+pixelImg183("map","")+"$2")
+  .replace(/(<button class="d180-gear"[^>]*>)[\s\S]*?(<\/button>)/,
+    "$1"+pixelImg183("gear","")+"$2")
+  .replace(/🗺️ Legenda/g,pixelImg183("map","")+"Legenda")
+  .replace(/🏳️ Ritirati/g,pixelImg183("flag","")+"Ritirati")
+  .replace(/🤝 Comunella/g,pixelImg183("coop","")+"Comunella")
+  .replace(/💬 Chat/g,pixelImg183("chat","")+"Chat")
+  .replace(/🗺️ Mappa intera/g,"Mappa intera")
+  .replace(/🔍 Zoom/g,"Zoom");
+ // Legenda mappa intera con gli stessi asset pixel.
+ html=html.replace(/<div class="map-hint182">[\s\S]*?<\/div>/,
+  '<div class="map-hint182 map-hint183">'+
+  pixelImg183("player","")+' Tu · '+
+  pixelImg183(slug+"-grass","")+' '+esc(style.grassLabel)+' · '+
+  pixelImg183(slug+"-wall","")+' '+esc(style.wallLabel)+' · '+
+  pixelImg183("chest","")+' Forziere · '+
+  pixelImg183("exit","")+' Uscita · nuvolette = non esplorato</div>');
+ return html;
+};
+
+
+// PATCH_V184 — Pulizia dungeon: niente glifi "?" da emoji non
+// supportate, icone pulsanti/legenda statiche e allineate, header pulito,
+// mappa intera centrata senza vuoti enormi. grafica pubblica.
+const PATCH_V184 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v184-private";
+ st.textContent=[
+  // Le icone fuori dalle tile NON devono ereditare la posizione assoluta
+  // di .pixel183 (causa di loghi sparsi e testi coperti in v1.83).
+  ".d180-action span img,.d180-gear img,.d180-maptools button img,.legend183 img,.map-hint183 img{position:static!important;left:auto!important;top:auto!important;flex:none;object-fit:contain;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}",
+  ".d180-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:62px;padding:6px 2px;line-height:1.05}",
+  ".d180-action span{display:grid;place-items:center;height:26px;line-height:0}",
+  ".d180-action span img{width:26px;height:26px}",
+  ".d180-gear{display:grid;place-items:center;padding:0}",
+  ".d180-gear img{width:25px;height:25px}",
+  ".d180-crest{position:relative;flex:none}",
+  ".d180-crest .ally-logo133{display:grid;place-items:center;line-height:0}",
+  ".d180-crest .ally-logo133 svg{display:block}",
+  ".d180-maptools button{display:inline-flex;align-items:center;justify-content:center;gap:5px;line-height:1}",
+  ".d180-maptools button img{width:18px;height:18px;margin:0}",
+  ".d180-legend181{display:flex;align-items:center;justify-content:space-between;gap:3px}",
+  ".legend183{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;line-height:1}",
+  ".legend183 img{width:19px;height:19px}",
+  // Nessun testo/glifo residuo nelle tile: solo sfondo pixel, overlay
+  // pixel, marker online, badge !/+ ed etichetta Uscita/Scale.
+  ".d180-mapwrap #map .tile{font-size:0!important;color:transparent!important}",
+  ".d180-mapwrap #map .tile .tile-label180{font-size:9.5px;color:#fff}",
+  ".d180-mapwrap #map .tile .tile-alert180{font-size:14px;color:#4d3200}",
+  ".d180-mapwrap #map .tile .player-marker161,.d180-mapwrap #map .tile .player-marker159{color:#fff}",
+  // Mappa intera: header, mappa e legenda in flusso, centrati, senza
+  // i vuoti enormi sopra/sotto della v1.83.
+  ".d180.full182 .d180-mapwrap{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:10px;box-sizing:border-box}",
+  ".d180.full182 .map-top182{position:relative;left:auto;right:auto;top:auto;z-index:12}",
+  ".d180.full182 .dungeon-map167{position:relative;inset:auto;min-height:0;overflow:hidden;border-radius:18px}",
+  ".d180.full182 .map-hint182{position:relative;left:auto;right:auto;bottom:auto;z-index:12;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;line-height:1.25}",
+  ".map-hint183 img{width:19px;height:19px;vertical-align:middle}",
+  ".d180.full182 .d180-maptools{bottom:62px;left:16px;right:16px}",
+  ".d180.full182 .d180-exit{top:74px;right:16px}",
+  "@media(max-width:380px){.d180-action span img{width:23px;height:23px}.legend183 img,.map-hint183 img{width:16px;height:16px}.legend183{gap:3px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore184=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore184();
+ if(!X||!G)return html;
+ const found=extractMap165(html);
+ if(found){
+  let map=found.map
+   // Via ogni glifo testuale residuo delle tile (🧱 muro, · pavimento,
+   // ❓ evento e simili): su alcuni font Android diventano "?" a
+   // rombo. Restano solo asset pixel, marker, badge ed etichette.
+   .replace(/[🧱·❓🧑🌿🪨🧰🚪🧢👹🧙⛲⛺🏕⬇⬆🌫🏰🌑🤝⚔️🎒👥🗺🏳💬⚙️🔍]/g,"")
+   .replace(/️/g,"");
+  if(G.dungeonFull167){
+   // Tile mappa intera ricalcolate sul nuovo layout in flusso.
+   const vw=(typeof window!=="undefined"&&window.innerWidth)||390;
+   const vh=(typeof window!=="undefined"&&window.innerHeight)||844;
+   const tile=Math.max(12,Math.floor(Math.min((vw-28)/Math.max(1,X.W),
+    (vh-196)/Math.max(1,X.H))*10)/10);
+   map=map.replace(/--fulltile182:[^;]+;/,
+    "--fulltile182:"+tile.toFixed(1)+"px;");
+  }
+  html=html.replace(found.map,function(){return map;});
+ }
+ return html;
+};
+
+// PATCH_V185 — Dungeon pixel ricco 64x64 e mappa intera sempre
+// visibile. grafica pubblica: niente pubblicazione server/web.
+const PATCH_V185 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v185-private";
+ st.textContent=[
+  // Tile ricche dai contact sheet: varianti per tema, bordi appena
+  // visibili, overlay nitidi e giocatore immediatamente riconoscibile.
+  ".d180-mapwrap #map .tile{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;image-rendering:pixelated;box-shadow:inset 0 0 0 1px rgba(8,15,42,.28),inset 0 -8px 14px rgba(0,0,0,.13)}",
+  ".d180-mapwrap #map .tile.memory{filter:brightness(.9) saturate(.92)}",
+  ".d180-mapwrap #map .tile.player{box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 6px #2563eb,0 0 18px rgba(255,203,5,.55)}",
+  ".d180-mapwrap .pixel183{left:5%;top:3%;width:90%;height:94%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}",
+  ".d180-mapwrap .pixel183.player183{left:8%;top:0;width:84%;height:99%}",
+  // Correzione strutturale mappa intera v1.84: NON usare una griglia in
+  // flusso, perché legenda e mappa si scambiavano le righe e la mappa
+  // collassava a zero. Ogni zona ha posizione e dimensioni esplicite:
+  // titolo in alto, mappa centrata nel mezzo, strumenti e legenda sotto.
+  ".d180.full182 .d180-mapwrap{display:block!important;position:fixed!important;inset:0!important;z-index:90!important;padding:0!important;border:0!important;border-radius:0!important;background:radial-gradient(circle at 50% 42%,#1d2c55,#070d27 74%)!important;box-sizing:border-box!important}",
+  ".d180.full182 .map-top182{position:absolute!important;left:10px!important;right:10px!important;top:10px!important;height:48px!important;z-index:20!important;display:flex!important;align-items:center!important;gap:8px!important}",
+  ".d180.full182 .dungeon-map167{position:absolute!important;left:10px!important;right:10px!important;top:68px!important;bottom:106px!important;min-height:0!important;overflow:hidden!important;border-radius:18px!important;border:1px solid rgba(255,203,5,.55)!important;background:radial-gradient(circle at 50% 45%,rgba(45,64,122,.72),rgba(7,13,39,.94) 76%)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 18px 44px rgba(0,0,0,.45)!important}",
+  ".d180.full182 #map{position:absolute!important;left:50%!important;top:50%!important;display:grid!important;grid-template-columns:repeat(var(--cols167,16),var(--fulltile182,22px))!important;grid-template-rows:repeat(var(--rows167,10),var(--fulltile182,22px))!important;gap:0!important;width:calc(var(--cols167,16)*var(--fulltile182,22px))!important;height:calc(var(--rows167,10)*var(--fulltile182,22px))!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;transform:translate(-50%,-50%)!important;box-shadow:0 0 0 2px rgba(255,203,5,.8),0 18px 44px rgba(0,0,0,.55)!important}",
+  ".d180.full182 #map .tile{width:var(--fulltile182,22px)!important;height:var(--fulltile182,22px)!important;min-width:0!important;min-height:0!important;aspect-ratio:auto!important}",
+  ".d180.full182 .d180-fogedge{display:none!important}",
+  ".d180.full182 .d180-alliance{display:none!important}",
+  ".d180.full182 .d180-exit{top:76px!important;right:16px!important;z-index:21!important}",
+  ".d180.full182 .d180-maptools{position:absolute!important;left:10px!important;right:10px!important;bottom:58px!important;z-index:20!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;flex-wrap:wrap!important}",
+  ".d180.full182 .d180-maptools button{min-height:38px!important;padding:6px 12px!important;background:rgba(8,15,48,.96)!important}",
+  ".d180.full182 .map-hint182{position:absolute!important;left:10px!important;right:10px!important;bottom:10px!important;min-height:40px!important;z-index:20!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-wrap:wrap!important;gap:4px 6px!important;padding:6px 9px!important;box-sizing:border-box!important;line-height:1.2!important}",
+  ".d180.full182 .pixel183{filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}",
+  "@media(max-height:700px){.d180.full182 .dungeon-map167{top:64px!important;bottom:100px!important}.d180.full182 .map-top182{height:44px!important}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore185=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore185();
+ if(!X||!G)return html;
+ const found=extractMap165(html);
+ if(found){
+  let idx=0;
+  let map=found.map.replace(
+   /ui183\/([a-z]+)-(floor|wall|grass)\.png|ui183\/fog-(\d)\.png/g,
+   function(m,slug,kind,fog){
+    const x=idx%Math.max(1,X.W),y=Math.floor(idx/Math.max(1,X.W));idx++;
+    if(fog!==undefined)
+     return "ui185/fog-"+((x*3+y*5)%6)+".png";
+    const variant=kind==="floor"?(x*2+y)%3:(x+y)%2;
+    return "ui185/"+slug+"-"+kind+"-"+variant+".png";
+   });
+  map=map.split("ui183/").join("ui185/");
+  if(G.dungeonFull167){
+   const vw=(typeof window!=="undefined"&&window.innerWidth)||390;
+   const vh=(typeof window!=="undefined"&&window.innerHeight)||844;
+   // Area reale riservata: titolo 58 + strumenti/legenda 106 + margini.
+   // Nessun minimo artificiale: la griglia intera deve sempre entrare.
+   const tile=Math.max(6,Math.floor(Math.min(
+    (vw-24)/Math.max(1,X.W),(vh-190)/Math.max(1,X.H))*10)/10);
+   map=map.replace(/--fulltile182:[^;]+;/,
+    "--fulltile182:"+tile.toFixed(1)+"px;--fullw185:"+
+    (tile*X.W).toFixed(1)+"px;--fullh185:"+(tile*X.H).toFixed(1)+"px;");
+  }
+  html=html.replace(found.map,function(){return map;});
+ }
+ // Legenda, pulsanti e icone fuori mappa usano gli stessi asset ricchi.
+ html=html.split("ui183/").join("ui185/")
+  .replace(/-(grass|wall)\.png/g,"-$1-0.png");
+ return html;
+};
+
+// PATCH_V186 — Dungeon con blocchi estratti dai contact sheet
+// generati (ui186) e icone pulsanti a dimensione fissa. SOLO APK privato.
+const PATCH_V186 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v186-private";
+ st.textContent=[
+  // Tile: ritagli veri dei pannelli generati, decorativi e leggibili.
+  ".d180-mapwrap #map .tile{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;image-rendering:pixelated;box-shadow:inset 0 0 0 1px rgba(8,15,42,.30),inset 0 -7px 12px rgba(0,0,0,.14)}",
+  ".d180-mapwrap #map .tile.memory{filter:brightness(.92) saturate(.95)}",
+  ".d180-mapwrap #map .tile.player{box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 6px #2563eb,0 0 18px rgba(255,203,5,.55)}",
+  ".d180-mapwrap #map .tile img.pixel183{position:absolute!important;left:5%!important;top:3%!important;width:90%!important;height:94%!important;object-fit:contain!important;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}",
+  ".d180-mapwrap #map .tile img.pixel183.player183{left:8%!important;top:0!important;width:84%!important;height:99%!important}",
+  // Correzione screenshot Palude: Legenda/Ritirati enormi. La regola
+  // .d180-mapwrap .pixel183 (width:90%) vinceva su quella dei pulsanti;
+  // qui ogni icona fuori tile ha dimensione fissa con !important e
+  // specificita' superiore. Niente overlap con le scritte.
+  ".d180 .d180-maptools button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;min-height:34px!important;max-height:40px!important;padding:5px 11px!important;line-height:1!important;overflow:hidden!important}",
+  ".d180 .d180-maptools button img.pixel183{position:static!important;left:auto!important;top:auto!important;width:18px!important;height:18px!important;min-width:18px!important;max-width:18px!important;min-height:18px!important;max-height:18px!important;flex:0 0 18px!important;object-fit:contain!important;image-rendering:pixelated;margin:0!important}",
+  ".d180 .d180-action{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;overflow:hidden!important}",
+  ".d180 .d180-action span{display:grid!important;place-items:center!important;height:26px!important;line-height:0!important}",
+  ".d180 .d180-action span img.pixel183{position:static!important;left:auto!important;top:auto!important;width:26px!important;height:26px!important;max-width:26px!important;max-height:26px!important;flex:none!important;object-fit:contain!important;image-rendering:pixelated}",
+  ".d180 .d180-gear{display:grid!important;place-items:center!important;overflow:hidden!important}",
+  ".d180 .d180-gear img.pixel183{position:static!important;left:auto!important;top:auto!important;width:25px!important;height:25px!important;max-width:25px!important;max-height:25px!important;object-fit:contain!important;image-rendering:pixelated}",
+  ".d180 .legend183{display:inline-flex!important;align-items:center!important;gap:4px!important;white-space:nowrap!important;line-height:1!important}",
+  ".d180 .legend183 img.pixel183,.d180 .map-hint183 img.pixel183{position:static!important;left:auto!important;top:auto!important;width:19px!important;height:19px!important;max-width:19px!important;max-height:19px!important;flex:0 0 19px!important;object-fit:contain!important;image-rendering:pixelated;vertical-align:middle!important}",
+  "@media(max-width:380px){.d180 .d180-action span img.pixel183{width:23px!important;height:23px!important;max-width:23px!important;max-height:23px!important}.d180 .legend183 img.pixel183,.d180 .map-hint183 img.pixel183{width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important;flex-basis:16px!important}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore186=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore186();
+ if(!X||!G)return html;
+ // Tutti gli asset dungeon (tile, oggetti, fog, legenda, pulsanti)
+ // passano ai blocchi estratti ui186; varianti gia' scelte da v185.
+ html=html.split("ui185/").join("ui186/");
+ return html;
+};
+
+// PATCH_V187 — Grafica dungeon rifatta da zero, SOLO APK privato.
+// Tile pixel pulite generate (ui187), nessun ritaglio da contact sheet:
+// suolo/ostacolo/erba distinti per tema, nebbia uniforme blu notte
+// identica ovunque (stesso file), esplorato luminoso, visto attenuato.
+const PATCH_V187 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v187-private";
+ st.textContent=[
+  ".d180-mapwrap #map .tile{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;image-rendering:pixelated;box-shadow:inset 0 0 0 1px rgba(8,15,42,.25)}",
+  // Visto ma non vicino: attenuato. Vicino/esplorato: pieno luminoso.
+  ".d180-mapwrap #map .tile.memory{filter:brightness(.68) saturate(.72)}",
+  // Nebbia: mai attenuata ne' tinta dal tema, sempre uguale.
+  ".d180-mapwrap #map .tile.fog{filter:none!important;background-color:#16264d!important}",
+  ".d180-mapwrap #map .tile.player{box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 6px #2563eb,0 0 16px rgba(255,203,5,.5)}",
+  ".d180-mapwrap #map .tile img.pixel183{position:absolute!important;left:6%!important;top:4%!important;width:88%!important;height:92%!important;object-fit:contain!important;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 3px 2px rgba(0,0,0,.4))}",
+  ".d180-mapwrap #map .tile img.pixel183.player183{left:10%!important;top:1%!important;width:80%!important;height:98%!important}",
+  // Icone pulsanti piccole e fisse, mai sovrapposte alle scritte.
+  ".d180 .d180-maptools button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;min-height:34px!important;max-height:40px!important;padding:5px 11px!important;line-height:1!important;overflow:hidden!important}",
+  ".d180 .d180-maptools button img.pixel183{position:static!important;left:auto!important;top:auto!important;width:18px!important;height:18px!important;min-width:18px!important;max-width:18px!important;min-height:18px!important;max-height:18px!important;flex:0 0 18px!important;object-fit:contain!important;image-rendering:pixelated;margin:0!important}",
+  ".d180 .d180-action{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;overflow:hidden!important}",
+  ".d180 .d180-action span{display:grid!important;place-items:center!important;height:24px!important;line-height:0!important}",
+  ".d180 .d180-action span img.pixel183{position:static!important;left:auto!important;top:auto!important;width:24px!important;height:24px!important;max-width:24px!important;max-height:24px!important;flex:none!important;object-fit:contain!important;image-rendering:pixelated}",
+  ".d180 .d180-gear{display:grid!important;place-items:center!important;overflow:hidden!important}",
+  ".d180 .d180-gear img.pixel183{position:static!important;left:auto!important;top:auto!important;width:23px!important;height:23px!important;max-width:23px!important;max-height:23px!important;object-fit:contain!important;image-rendering:pixelated}",
+  ".d180 .legend183{display:inline-flex!important;align-items:center!important;gap:4px!important;white-space:nowrap!important;line-height:1!important}",
+  ".d180 .legend183 img.pixel183,.d180 .map-hint183 img.pixel183{position:static!important;left:auto!important;top:auto!important;width:18px!important;height:18px!important;max-width:18px!important;max-height:18px!important;flex:0 0 18px!important;object-fit:contain!important;image-rendering:pixelated;vertical-align:middle!important}",
+  "@media(max-width:380px){.d180 .d180-action span img.pixel183{width:21px!important;height:21px!important;max-width:21px!important;max-height:21px!important}.d180 .legend183 img.pixel183,.d180 .map-hint183 img.pixel183{width:15px!important;height:15px!important;max-width:15px!important;max-height:15px!important;flex-basis:15px!important}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore187=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore187();
+ if(!X||!G)return html;
+ // Tutti gli asset dungeon passano alle tile pulite ui187.
+ // La nebbia e' lo stesso file per ogni variante: uniforme ovunque.
+ html=html.split("ui186/").join("ui187/");
+ return html;
+};
+
+// PATCH_V188 — Sprite dungeon riconoscibili, SOLO APK privato.
+// Ostacolo comune (roccia) + ostacolo tematico per dungeon; giocatore e
+// allenatori con vestiti della casata; evento ?, fontana, scale, mercante
+// unico, Colosso bestia, campo neutro tematico. Nebbia ui187 invariata.
+const PATCH_V188 = true;
+const DUNGEON_OBSTACLE188 = {
+ Normale:"Siepe",Fuoco:"Vulcano",Acqua:"Scoglio",Erba:"Albero antico",
+ Elettro:"Generatore",Ghiaccio:"Ghiaccio",Lotta:"Palo da allenamento",
+ Veleno:"Fungo velenoso",Terra:"Cactus",Volante:"Scogliera",
+ Psico:"Colonna psichica",Coleottero:"Liane",Roccia:"Masso stratificato",
+ Spettro:"Lapide",Drago:"Stalattite draconica",Buio:"Mura del castello",
+ Acciaio:"Macchina",Folletto:"Albero fatato"
+};
+function pixelImg188(name,cls){
+ return '<img class="'+(cls||"pixel183")+'" src="ui188/'+name+
+  '.png" alt="" aria-hidden="true">';
+}
+function staticTrainerFaction188(x,y){
+ const key="trainer:"+(X.floor||0)+":"+x+":"+y;
+ const id=X.identities153&&X.identities153[key];
+ if(id&&id.faction)return id.faction;
+ try{
+  const enemies=G.alliances[enemyAlliance()]||[];
+  if(!enemies.length)return X.themeType;
+  const rng=mulberry32(hash153((G.warSeed||1)+"|"+G.day+"|"+key+"|"+
+   (X.themeType||"")));
+  return enemies[Math.floor(rng()*enemies.length)];
+ }catch(e){return X.themeType;}
+}
+function decorateSprites188(mapHtml){
+ const slug=DUNGEON_SLUG183[X.themeType]||"normale";
+ const playerSlug=DUNGEON_SLUG183[G.factionType]||slug;
+ const npcs=(X.npcs||[]).filter(n=>n.floor===X.floor&&!n.done);
+ const parts=mapHtml.split('<div class="tile');
+ for(let i=1;i<parts.length;i++){
+  const idx=i-1,x=idx%X.W,y=Math.floor(idx/X.W);
+  const cell=X.grid[y]&&X.grid[y][x];if(!cell)continue;
+  const revealed=!!(X.revealed&&X.revealed[y]&&X.revealed[y][x]);
+  const isPlayer=x===X.px&&y===X.py;
+  const npc=npcs.find(n=>n.x===x&&n.y===y);
+  const hasMarker=parts[i].includes("player-marker161")||
+   parts[i].includes("player-marker159");
+  if(!revealed&&!isPlayer)continue; // fog uniforme ui187, nessun contenuto
+  if(cell.t==="wall"){
+   // Bordo sempre tematico; interno: roccia comune + ostacolo del dungeon.
+   const border=x===0||y===0||x===X.W-1||y===X.H-1;
+   const common=!border&&((x*7+y*11+(X.floor||0)*3)%5<2);
+   const bg=common?"ui188/rock-common.png":"ui188/"+slug+"-obstacle.png";
+   parts[i]=parts[i].replace(/background-image:url\('ui187\/[^']+'\)/,
+    "background-image:url('"+bg+"')");
+   continue;
+  }
+  let src=null;
+  if(isPlayer)src="player-"+playerSlug;
+  else if(hasMarker)src=null;
+  else if(npc)src="trainer-"+(DUNGEON_SLUG183[npc.tipo]||slug);
+  else if(cell.t==="trainer")
+   src="trainer-"+(DUNGEON_SLUG183[staticTrainerFaction188(x,y)]||slug);
+  else if(cell.t==="boss")src="colosso";
+  else if(cell.t==="event")src="event";
+  else if(cell.t==="spring")src="spring";
+  else if(cell.t==="stairsUp")src="stairs-up";
+  else if(cell.t==="stairsDown")src="stairs-down";
+  else if(cell.t==="merchant")src="merchant";
+  else if(cell.t==="camp")src="camp-"+slug;
+  else if(cell.t==="enemyCamp")src="enemy-camp-"+slug;
+  if(src){
+   parts[i]=parts[i].replace(/<img class="pixel183[^"]*" src="ui187\/[^"]+"[^>]*>/,
+    pixelImg188(src,isPlayer?"pixel183 player183":"pixel183"));
+  }
+ }
+ return parts.join('<div class="tile');
+}
+const _viewExplore188=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore188();
+ if(!X||!G)return html;
+ const slug=DUNGEON_SLUG183[X.themeType]||"normale";
+ const playerSlug=DUNGEON_SLUG183[G.factionType]||slug;
+ const style=DUNGEON_STYLE182[X.themeType]||DUNGEON_STYLE182.Normale;
+ const found=extractMap165(html);
+ if(found)html=html.replace(found.map,function(){
+  return decorateSprites188(found.map);});
+ const obstacleLabel=DUNGEON_OBSTACLE188[X.themeType]||"Ostacolo";
+ const legend='<div class="d180-legend181" aria-label="Legenda mappa">'+
+  '<span class="legend183">'+pixelImg188("player-"+playerSlug,"")+'Tu</span>'+
+  '<span class="legend183">'+pixelImg188("rock-common","")+'Roccia</span>'+
+  '<span class="legend183"><img class="pixel183" src="ui187/'+slug+
+   '-grass-0.png" alt="" aria-hidden="true">'+esc(style.grassLabel)+'</span>'+
+  '<span class="legend183">'+pixelImg188(slug+"-obstacle","")+
+   esc(obstacleLabel)+'</span>'+
+  '<span class="legend183"><img class="pixel183" src="ui187/chest.png" '+
+   'alt="" aria-hidden="true">Forziere</span>'+
+  '<span class="legend183"><img class="pixel183" src="ui187/exit.png" '+
+   'alt="" aria-hidden="true">Uscita</span></div>';
+ html=html.replace(/<div class="d180-legend181"[\s\S]*?<\/div>/,legend);
+ html=html.replace(/<div class="map-hint182 map-hint183">[\s\S]*?<\/div>/,
+  '<div class="map-hint182 map-hint183">'+
+  pixelImg188("player-"+playerSlug,"")+' Tu · '+
+  pixelImg188("rock-common","")+' Roccia · '+
+  '<img class="pixel183" src="ui187/'+slug+'-grass-0.png" alt="" '+
+  'aria-hidden="true"> '+esc(style.grassLabel)+' · '+
+  pixelImg188(slug+"-obstacle","")+' '+esc(obstacleLabel)+' · '+
+  pixelImg188("event","")+' Evento · '+
+  pixelImg188("spring","")+' Fontana · '+
+  pixelImg188("camp-"+slug,"")+' Campo · nuvolette = non esplorato</div>');
+ // Icona Squadra = il tuo allenatore con i colori della casata.
+ html=html.replace(/(<button class="d180-action" onclick="go\('squadra'\)"><span>)<img[^>]*>/,
+  "$1"+pixelImg188("player-"+playerSlug,""));
+ return html;
+};
+
+// PATCH_V189 — Interfaccia dungeon premium livello Home, SOLO APK privato.
+// Basata sul mockup Palude Tossica: header ornato, mappa con cornice,
+// legenda completa a pannello, card illustrate, D-pad elegante, scheda
+// squadra premium. Sprite/leggibilita'/online v1.88 preservati.
+const PATCH_V189 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v189-private";
+ st.textContent=[
+  "body.dungeon-mode180{background:radial-gradient(circle at 82% -8%,rgba(124,58,237,.5),transparent 34%),radial-gradient(circle at 8% 108%,rgba(37,99,235,.34),transparent 36%),linear-gradient(180deg,#0a1238,#04071e 62%,#02040f)}",
+  "body.dungeon-mode180 #app{padding:7px 9px calc(7px + env(safe-area-inset-bottom))}",
+  ".d180.d189{gap:7px}",
+  // Header premium come Home/mockup.
+  ".d189 .d180-head{position:relative;overflow:hidden;grid-template-columns:56px minmax(0,1fr) auto 42px;gap:8px;min-height:72px;padding:7px 9px;border-radius:20px;border:1px solid rgba(255,203,5,.78);background:radial-gradient(circle at 88% 0%,rgba(168,85,247,.58),transparent 42%),radial-gradient(circle at 8% 120%,rgba(37,99,235,.42),transparent 46%),linear-gradient(120deg,#101d55,#1b1450 58%,#34106b);box-shadow:0 14px 32px rgba(0,0,0,.46),inset 0 0 0 1px rgba(255,240,166,.22),inset 0 1px rgba(255,255,255,.24)}",
+  ".d189 .d180-head::before{content:'';position:absolute;left:18px;right:18px;top:0;height:2px;background:linear-gradient(90deg,transparent,#ffcb05,#fff0a6,#ffcb05,transparent);opacity:.9}",
+  ".d189 .d180-head::after{content:'◆';position:absolute;left:50%;bottom:2px;transform:translateX(-50%);color:rgba(255,203,5,.75);font-size:8px;text-shadow:0 0 8px rgba(255,203,5,.8)}",
+  ".d189 .crestwrap189{display:grid;justify-items:center;gap:1px;min-width:0}",
+  ".d189 .crestwrap189 small{font-family:Georgia,serif;font-size:8px;font-weight:900;letter-spacing:.16em;color:#ffe9a8;text-transform:uppercase;white-space:nowrap}",
+  ".d189 .d180-crest{width:50px;height:50px;border-radius:48% 48% 52% 52%/42% 42% 62% 62%;background:radial-gradient(circle at 35% 24%,#fff7c2,#d99a16 52%,#6b4300);box-shadow:0 0 0 2px rgba(255,203,5,.8),0 0 18px rgba(255,203,5,.34),inset 0 0 0 2px rgba(90,55,0,.35)}",
+  ".d189 .d180-title b{font-size:24px;color:#fff7dc;letter-spacing:.01em;text-shadow:0 2px 0 rgba(70,42,0,.55),0 5px 16px rgba(0,0,0,.55)}",
+  ".d189 .d180-title span{font-size:11.5px;color:#d8c8ff;font-weight:750}",
+  ".d189 .d180-pill{padding:8px 11px;border-color:rgba(255,203,5,.72);background:linear-gradient(180deg,rgba(76,29,149,.92),rgba(30,27,75,.96));color:#fff7dc;box-shadow:inset 0 1px rgba(255,255,255,.24),0 6px 16px rgba(0,0,0,.32)}",
+  ".d189 .d180-gear{width:42px;height:42px;min-height:42px;border:2px solid rgba(255,203,5,.78);background:radial-gradient(circle at 35% 28%,#7c3aed,#2e1065 68%);box-shadow:0 0 16px rgba(124,58,237,.48),inset 0 1px rgba(255,255,255,.3)}",
+  // Mappa con cornice doppia e alone viola.
+  ".d189 .d180-mapwrap{border:2px solid rgba(255,203,5,.86);border-radius:22px;box-shadow:0 18px 42px rgba(0,0,0,.52),0 0 0 1px rgba(124,58,237,.55),0 0 26px rgba(124,58,237,.34),inset 0 0 0 1px rgba(255,240,166,.34),inset 0 -30px 48px rgba(3,6,26,.42)}",
+  ".d189 .d180-mapwrap::before{content:'';position:absolute;inset:5px;z-index:8;pointer-events:none;border:1px solid rgba(255,224,130,.5);border-radius:17px;box-shadow:inset 0 0 0 1px rgba(46,16,101,.42)}",
+  ".d189 .d180-mapwrap::after{content:'';position:absolute;inset:0;z-index:7;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(24,8,64,.2) 100%)}",
+  ".d189 .d180-mapwrap #map .tile.memory{filter:brightness(.9) saturate(.92)}",
+  ".d189 .d180-mapwrap #map .tile.near{filter:brightness(1.04) saturate(1.04)}",
+  ".d189 .d180-exit.discreet189{top:9px;right:9px;padding:4px 8px;font-size:11px;opacity:.94;background:linear-gradient(180deg,rgba(30,27,75,.88),rgba(8,15,48,.88));border-color:rgba(255,203,5,.58);box-shadow:0 5px 14px rgba(0,0,0,.34)}",
+  ".d189 .d180-maptools{left:11px;right:11px;bottom:11px}",
+  ".d189 .d180 .d180-maptools button,.d189 .d180-maptools button{border-color:rgba(255,203,5,.62)!important;background:linear-gradient(180deg,rgba(49,46,129,.94),rgba(13,20,66,.96))!important;box-shadow:inset 0 1px rgba(255,255,255,.2),0 7px 18px rgba(0,0,0,.38)}",
+  // Legenda completa a pannello, mai tagliata.
+  ".d189 .legend189{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 8px;padding:6px 10px 7px;border-radius:16px;border:1px solid rgba(255,203,5,.66);background:radial-gradient(circle at 90% 0%,rgba(124,58,237,.34),transparent 42%),linear-gradient(120deg,rgba(16,29,85,.97),rgba(35,16,82,.97));box-shadow:inset 0 0 0 1px rgba(255,240,166,.14),0 10px 24px rgba(0,0,0,.34);color:#fff}",
+  ".d189 .legend189-title{grid-column:1/-1;font-family:Georgia,serif;font-size:10px;font-weight:900;letter-spacing:.22em;color:#ffdf7e;text-transform:uppercase;line-height:1.1}",
+  ".d189 .legend189 .legend183{display:flex;align-items:center;gap:5px;min-width:0;font-size:11px;font-weight:850;line-height:1.15;white-space:normal;overflow:visible}",
+  ".d189 .legend189 .legend183 img.pixel183{width:17px!important;height:17px!important;max-width:17px!important;max-height:17px!important;flex:0 0 17px!important}",
+  // Card azioni illustrate come Home.
+  ".d189 .d180-controls{grid-template-columns:minmax(0,1fr) 146px;gap:9px}",
+  ".d189 .d180-left{gap:7px}.d189 .d180-actions{gap:7px}",
+  ".d189 .d180 .d180-action{position:relative;min-height:76px;padding:7px 8px;align-items:flex-start!important;justify-content:space-between!important;text-align:left;font-family:Georgia,serif;font-size:14px;color:#fff7dc;border:1px solid rgba(255,203,5,.74);border-radius:16px;background-size:cover;background-position:center;box-shadow:inset 0 -34px 34px rgba(3,6,26,.72),inset 0 1px rgba(255,255,255,.22),0 10px 22px rgba(0,0,0,.36);text-shadow:0 2px 8px rgba(0,0,0,.85)}",
+  ".d189 .d180-action::after{content:'›';position:absolute;right:7px;bottom:3px;color:#ffdf7e;font-size:20px;font-weight:900;text-shadow:0 2px 8px rgba(0,0,0,.8)}",
+  ".d189 .action189-squad{background-image:linear-gradient(180deg,rgba(8,15,48,.08),rgba(8,15,48,.38)),url('ui178/home-explore.webp')!important}",
+  ".d189 .action189-bag{background-image:linear-gradient(180deg,rgba(46,16,101,.08),rgba(8,15,48,.42)),url('ui178/kit.webp')!important}",
+  ".d189 .action189-map{background-image:linear-gradient(180deg,rgba(8,15,48,.05),rgba(8,15,48,.42)),url('ui180/dungeon-bg.webp')!important}",
+  ".d189 .d180 .d180-action span{height:27px;padding:2px;border-radius:9px;background:rgba(8,15,48,.58);border:1px solid rgba(255,224,130,.42);box-shadow:0 4px 12px rgba(0,0,0,.36)}",
+  // Scheda squadra premium.
+  ".d189 .d180-team{padding:7px 7px 6px;border-radius:18px;border:1px solid rgba(255,203,5,.72);background:radial-gradient(circle at 92% 0%,rgba(124,58,237,.42),transparent 44%),linear-gradient(120deg,rgba(23,37,102,.98),rgba(38,16,92,.98));box-shadow:inset 0 0 0 1px rgba(255,240,166,.15),inset 0 1px rgba(255,255,255,.18),0 12px 26px rgba(0,0,0,.38)}",
+  ".d189 .d180-mon .sprite-wrap{height:42px}.d189 .d180-mon .mon-sprite{width:42px;height:42px}",
+  ".d189 .d180-mon b{font-family:Georgia,serif;font-size:11.5px;color:#fff7dc}.d189 .d180-mon small{color:#d8c8ff;font-weight:750}",
+  ".d189 .d180-hp{height:6px;background:rgba(255,255,255,.2);box-shadow:inset 0 1px 3px rgba(0,0,0,.55)}",
+  // D-pad elegante a croce viola/oro.
+  ".d189 .d180-right{align-content:center}",
+  ".d189 .d180-dpad{grid-template-columns:repeat(3,45px);grid-template-rows:repeat(3,45px);gap:0;padding:5px;border-radius:50%;background:radial-gradient(circle,rgba(76,29,149,.34),rgba(8,15,48,.08) 68%);filter:drop-shadow(0 14px 22px rgba(0,0,0,.48)) drop-shadow(0 0 14px rgba(124,58,237,.36))}",
+  ".d189 .d180-dpad button{min-height:45px;border-radius:8px;border:1px solid rgba(255,203,5,.78);background:linear-gradient(180deg,#6d28d9,#2e1065 72%);color:#ffe9a8;font-size:18px;box-shadow:inset 0 1px rgba(255,255,255,.34),inset 0 -8px 14px rgba(0,0,0,.34)}",
+  ".d189 .d180-dpad button:active{filter:brightness(1.28)}",
+  ".d189 .d180-dpad .d180-center{display:grid;place-items:center;border:2px solid #ffcb05;background:radial-gradient(circle at 38% 30%,#fff0a6,#b8860b 62%,#5c3d00);color:#fff7dc;font-size:20px;text-shadow:0 1px 5px rgba(90,55,0,.8);box-shadow:0 0 18px rgba(255,203,5,.5),inset 0 1px rgba(255,255,255,.45)}",
+  // Mappa intera coerente.
+  ".d189.full182 .d180-mapwrap{border:2px solid rgba(255,203,5,.8)!important;background:radial-gradient(circle at 50% 36%,#2b1a63,#070d27 76%)!important}",
+  ".d189 .map-hint182.map-hint183{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 7px;border:1px solid rgba(255,203,5,.62);background:linear-gradient(120deg,rgba(16,29,85,.97),rgba(35,16,82,.97));color:#fff;box-shadow:0 10px 24px rgba(0,0,0,.36)}",
+  "@media(max-width:380px){.d189 .d180-head{grid-template-columns:50px minmax(0,1fr) auto 39px}.d189 .d180-crest{width:45px;height:45px}.d189 .d180-title b{font-size:20px}.d189 .d180-controls{grid-template-columns:minmax(0,1fr) 134px}.d189 .d180-dpad{grid-template-columns:repeat(3,41px);grid-template-rows:repeat(3,41px)}.d189 .d180-dpad button{min-height:41px}.d189 .legend189 .legend183{font-size:10px}}",
+  "@media(max-height:730px){.d189 .d180-head{min-height:62px}.d189 .d180-crest{width:43px;height:43px}.d189 .d180-title b{font-size:20px}.d189 .legend189{padding:5px 8px}.d189 .d180 .d180-action{min-height:64px}.d189 .d180-mon .sprite-wrap{height:34px}.d189 .d180-mon .mon-sprite{width:34px;height:34px}.d189 .d180-dpad{grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px)}.d189 .d180-dpad button{min-height:40px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore189=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore189();
+ if(!X||!G)return html;
+ const slug=DUNGEON_SLUG183[X.themeType]||"normale";
+ const playerSlug=DUNGEON_SLUG183[G.factionType]||slug;
+ const style=DUNGEON_STYLE182[X.themeType]||DUNGEON_STYLE182.Normale;
+ const obstacleLabel=DUNGEON_OBSTACLE188[X.themeType]||"Ostacolo";
+ html=html.replace('<section class="d180"','<section class="d180 d189"')
+  .replace('<section class="d180 full182"','<section class="d180 d189 full182"');
+ // Stemma con nome alleanza sotto, come mockup.
+ html=html.replace(/<span class="d180-crest">([\s\S]*?)<\/span><span class="d180-title">/,
+  '<span class="crestwrap189"><span class="d180-crest">$1</span><small>'+
+  esc(G.alliance||"")+'</small></span><span class="d180-title">');
+ // Chip uscita discreto, senza freccia invasiva.
+ html=html.replace(/<span class="d180-chip d180-exit">(?:⬆|🔽)\s*/,
+  '<span class="d180-chip d180-exit discreet189">');
+ // Legenda completa a pannello 3x2: nessuna voce tagliata.
+ const legend='<div class="legend189" aria-label="Legenda mappa">'+
+  '<span class="legend189-title">Legenda</span>'+
+  '<span class="legend183">'+pixelImg188("player-"+playerSlug,"")+'Tu</span>'+
+  '<span class="legend183">'+pixelImg188("rock-common","")+'Roccia</span>'+
+  '<span class="legend183"><img class="pixel183" src="ui187/'+slug+
+   '-grass-0.png" alt="" aria-hidden="true">'+esc(style.grassLabel)+'</span>'+
+  '<span class="legend183">'+pixelImg188(slug+"-obstacle","")+
+   esc(obstacleLabel)+'</span>'+
+  '<span class="legend183"><img class="pixel183" src="ui187/chest.png" '+
+   'alt="" aria-hidden="true">Forziere</span>'+
+  '<span class="legend183"><img class="pixel183" src="ui187/exit.png" '+
+   'alt="" aria-hidden="true">Uscita</span></div>';
+ html=html.replace(/<div class="d180-legend181"[\s\S]*?<\/div>/,legend);
+ // Card azioni illustrate.
+ html=html.replace('<button class="d180-action" onclick="go(\'squadra\')">',
+   '<button class="d180-action action189-squad" onclick="go(\'squadra\')">')
+  .replace('<button class="d180-action" onclick="go(\'inventario\')">',
+   '<button class="d180-action action189-bag" onclick="go(\'inventario\')">')
+  .replace('<button class="d180-action" onclick="toggleDungeonCam167()">',
+   '<button class="d180-action action189-map" onclick="toggleDungeonCam167()">');
+ // Centro D-pad con stella dorata.
+ html=html.replace('<span class="d180-center"></span>',
+  '<span class="d180-center" aria-hidden="true">✦</span>');
+ return html;
+};
+
+// PATCH_V190 — Dungeon come screenshot Foresta Antica, SOLO APK privato.
+// Header compatto, mappa protagonista, chip alleanza/uscita, card premium,
+// scheda squadra Lv./PS, D-pad a croce. Niente tasto A.
+const PATCH_V190 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v190-private";
+ st.textContent=[
+  "body.dungeon-mode180{background:radial-gradient(circle at 84% -6%,rgba(124,58,237,.55),transparent 34%),radial-gradient(circle at 6% 104%,rgba(37,99,235,.38),transparent 36%),linear-gradient(180deg,#0a1238,#03061a 64%,#01030c)}",
+  "body.dungeon-mode180 #app{padding:7px 9px calc(7px + env(safe-area-inset-bottom))}",
+  ".d180.d190{grid-template-rows:auto minmax(0,1fr) auto;gap:7px}",
+  // Header compatto screenshot: stemma, nome, Piano, Giorno, settings.
+  ".d190 .d180-head{grid-template-columns:48px minmax(0,1fr) auto auto 40px;gap:6px;min-height:60px;padding:6px 8px;border-radius:18px}",
+  ".d190 .crestwrap189{display:block}.d190 .crestwrap189 small{display:none}",
+  ".d190 .d180-crest{width:46px;height:46px}",
+  ".d190 .d180-title b{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".d190 .d180-title span{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".d190 .d180-pill{padding:7px 9px;font-size:11.5px}",
+  ".d190 .d180-gear{width:40px;height:40px;min-height:40px}",
+  // Mappa protagonista, cornice oro e fog ai bordi.
+  ".d190 .d180-mapwrap{border-radius:24px;border:2px solid rgba(255,203,5,.86);box-shadow:0 18px 42px rgba(0,0,0,.52),0 0 26px rgba(124,58,237,.34),inset 0 0 0 1px rgba(255,240,166,.3),inset 0 -34px 52px rgba(3,6,26,.42)}",
+  ".d190 .d180-mapwrap::after{content:'';position:absolute;inset:0;z-index:7;pointer-events:none;background:radial-gradient(ellipse at center,transparent 56%,rgba(226,232,255,.14) 78%,rgba(226,232,255,.34) 100%),linear-gradient(180deg,rgba(226,232,255,.22),transparent 14%,transparent 86%,rgba(226,232,255,.3))}",
+  ".d190 .d180-chip{z-index:10;padding:5px 10px;font-size:11.5px;border-color:rgba(255,203,5,.78);background:linear-gradient(180deg,rgba(35,27,92,.94),rgba(8,15,48,.94));box-shadow:0 7px 18px rgba(0,0,0,.4),inset 0 1px rgba(255,255,255,.2)}",
+  ".d190 .d180-alliance{left:10px;top:10px}.d190 .d180-exit{right:10px;top:10px}",
+  ".d190 .d180-maptools{left:10px;right:10px;bottom:10px}",
+  ".d190 .legend189{display:none!important}",
+  // Controlli: card premium + squadra, D-pad a croce connessa.
+  ".d190 .d180-controls{grid-template-columns:minmax(0,1fr) 142px;gap:9px;align-items:start}",
+  ".d190 .d180-left{gap:7px}.d190 .d180-actions{gap:7px}",
+  ".d190 .d180 .d180-action{min-height:68px;border-radius:16px}",
+  ".d190 .d180-team{border-radius:18px;padding:7px 7px 6px}",
+  ".d190 .d180-mon .sprite-wrap{height:40px}.d190 .d180-mon .mon-sprite{width:40px;height:40px}",
+  ".d190 .d180-mon b{font-size:11px}.d190 .d180-mon small{font-size:9.5px}",
+  ".d190 .d180-right{align-content:start;padding-top:2px}",
+  ".d190 .d180-dpad{grid-template-columns:repeat(3,45px);grid-template-rows:repeat(3,45px);gap:0;padding:4px;border-radius:24px;background:radial-gradient(circle,rgba(76,29,149,.42),rgba(8,15,48,.1) 70%);filter:drop-shadow(0 14px 22px rgba(0,0,0,.48)) drop-shadow(0 0 14px rgba(124,58,237,.38))}",
+  ".d190 .d180-dpad button{min-height:45px;border-radius:9px;border:1px solid rgba(255,203,5,.82);background:linear-gradient(180deg,#3151a8,#17265e 72%);color:#fff;font-size:17px;box-shadow:inset 0 1px rgba(255,255,255,.34),inset 0 -8px 14px rgba(0,0,0,.34)}",
+  ".d190 .d180-dpad button:active{filter:brightness(1.3)}",
+  ".d190 .d180-dpad .d180-center{display:grid;place-items:center;border:2px solid #ffcb05;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff0a6,#b8860b 62%,#5c3d00);color:#fff7dc;font-size:18px;box-shadow:0 0 18px rgba(255,203,5,.55),inset 0 1px rgba(255,255,255,.45)}",
+  ".d190 .d180-interact,.d190 .d180-interact-label{display:none!important}",
+  "@media(max-width:380px){.d190 .d180-head{grid-template-columns:43px minmax(0,1fr) auto auto 37px;gap:5px}.d190 .d180-crest{width:41px;height:41px}.d190 .d180-title b{font-size:16px}.d190 .d180-title span{font-size:9.5px}.d190 .d180-pill{padding:6px 7px;font-size:10.5px}.d190 .d180-gear{width:37px;height:37px;min-height:37px}.d190 .d180-controls{grid-template-columns:minmax(0,1fr) 130px}.d190 .d180-dpad{grid-template-columns:repeat(3,41px);grid-template-rows:repeat(3,41px)}.d190 .d180-dpad button{min-height:41px}}",
+  "@media(max-height:730px){.d190 .d180-head{min-height:54px}.d190 .d180-crest{width:40px;height:40px}.d190 .d180-title b{font-size:17px}.d190 .d180 .d180-action{min-height:58px}.d190 .d180-mon .sprite-wrap{height:33px}.d190 .d180-mon .mon-sprite{width:33px;height:33px}.d190 .d180-dpad{grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px)}.d190 .d180-dpad button{min-height:40px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore190=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore190();
+ if(!X||!G)return html;
+ html=html.replace('<section class="d180 d189"','<section class="d180 d189 d190"')
+  .replace('<section class="d180 d189 full182"','<section class="d180 d189 d190 full182"');
+ // Giorno pill come screenshot, dopo Piano.
+ if(!html.includes('d180-day190'))
+  html=html.replace(/(<span class="d180-pill">🌿 Piano [^<]*<\/span>)/,
+   '$1<span class="d180-pill d180-day190">☀️ Giorno '+G.day+'</span>');
+ // Chip alleanza sulla mappa, come screenshot.
+ if(!html.includes('d180-alliance190'))
+  html=html.replace('<div class="d180-maptools">',
+   '<span class="d180-chip d180-alliance d180-alliance190">'+
+   allianceLogo133(G.alliance,22)+' Alleanza '+esc(G.alliance||"")+'</span>'+
+   '<div class="d180-maptools">');
+ // Uscita con freccia, chip discreto.
+ html=html.replace('<span class="d180-chip d180-exit discreet189">Uscita</span>',
+  '<span class="d180-chip d180-exit discreet189">⬆ Uscita</span>');
+ // Sicurezza: mai tasto A, mai Nv.
+ html=html.replace(/<button class="d180-interact"[\s\S]*?<\/button>\s*<span class="d180-interact-label">[\s\S]*?<\/span>/,"")
+  .replace(/Nv\./g,"Lv.");
+ return html;
+};
+
+// PATCH_V191 — Loghi dungeon stile Pokémon e header leggibile.
+// SOLO APK privato: Squadra/Zaino/Mappa con icone dedicate, ingranaggio
+// grande ad alto contrasto, nome dungeon completo senza troncamento.
+const PATCH_V191 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v191-private";
+ st.textContent=[
+  // Header su due righe: nome completo, dettagli e pill sotto.
+  ".d180.d191 .d180-head{grid-template-columns:52px minmax(0,1fr) 48px;grid-template-rows:auto auto;column-gap:9px;row-gap:5px;min-height:88px;padding:8px 9px;align-items:center}",
+  ".d191 .crestwrap189{grid-column:1;grid-row:1/3;align-self:center}",
+  ".d191 .d180-crest{width:50px;height:50px}",
+  ".d191 .d180-title{grid-column:2;grid-row:1;min-width:0;align-self:end}",
+  ".d191 .d180-title b{display:block;font-size:25px;line-height:1.02;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:normal;hyphens:none}",
+  ".d191 .d180-title span{display:block;margin-top:3px;font-size:12px;line-height:1.2;white-space:normal;overflow:visible;text-overflow:clip}",
+  ".d191 .d191-pills{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;align-self:start}",
+  ".d191 .d191-pills .d180-pill{display:inline-flex;align-items:center;min-height:27px;padding:5px 10px;font-size:12px;line-height:1;white-space:nowrap}",
+  ".d191 .d180-gear{grid-column:3;grid-row:1/3;align-self:center;justify-self:center;width:48px;height:48px;min-height:48px;padding:3px;border:2px solid #ffcb05;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ffffff,#dbeafe 58%,#93c5fd);box-shadow:0 0 0 2px rgba(8,15,48,.72),0 0 20px rgba(255,203,5,.62),inset 0 1px rgba(255,255,255,.95)}",
+  ".d191 .d180-gear img.logo191{position:static!important;width:40px!important;height:40px!important;max-width:40px!important;max-height:40px!important;object-fit:contain!important;image-rendering:auto;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}",
+  ".d191 .d180-gear:active{transform:scale(.96)}",
+  // Loghi grandi e riconoscibili nelle card azioni.
+  ".d191 .d180 .d180-action{min-height:76px;padding:6px 8px 7px}",
+  ".d191 .d180 .d180-action span{width:46px;height:42px;padding:0;display:grid;place-items:center;background:radial-gradient(circle,rgba(255,255,255,.24),rgba(8,15,48,.34) 72%);border:1px solid rgba(255,224,130,.58);border-radius:13px;box-shadow:0 6px 14px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.28)}",
+  ".d191 .d180 .d180-action span img.logo191{position:static!important;width:42px!important;height:42px!important;max-width:42px!important;max-height:42px!important;object-fit:contain!important;image-rendering:auto;filter:drop-shadow(0 3px 3px rgba(0,0,0,.48))}",
+  ".d191 .action189-squad{background-image:linear-gradient(180deg,rgba(185,28,28,.10),rgba(8,15,48,.48)),url('ui178/home-explore.webp')!important}",
+  ".d191 .action189-bag{background-image:linear-gradient(180deg,rgba(124,58,237,.08),rgba(8,15,48,.48)),url('ui178/kit.webp')!important}",
+  ".d191 .action189-map{background-image:linear-gradient(180deg,rgba(8,15,48,.04),rgba(8,15,48,.48)),url('ui180/dungeon-bg.webp')!important}",
+  "@media(max-width:380px){.d180.d191 .d180-head{grid-template-columns:46px minmax(0,1fr) 44px;column-gap:7px;min-height:84px;padding:7px 8px}.d191 .d180-crest{width:44px;height:44px}.d191 .d180-title b{font-size:22px}.d191 .d180-title span{font-size:11px}.d191 .d191-pills{gap:5px}.d191 .d191-pills .d180-pill{min-height:25px;padding:4px 8px;font-size:11px}.d191 .d180-gear{width:44px;height:44px;min-height:44px}.d191 .d180-gear img.logo191{width:37px!important;height:37px!important;max-width:37px!important;max-height:37px!important}.d191 .d180 .d180-action span{width:42px;height:39px}.d191 .d180 .d180-action span img.logo191{width:38px!important;height:38px!important;max-width:38px!important;max-height:38px!important}}",
+  "@media(max-height:730px){.d180.d191 .d180-head{min-height:80px}.d191 .d180-title b{font-size:22px}.d191 .d180 .d180-action{min-height:66px}.d191 .d180 .d180-action span{width:40px;height:36px}.d191 .d180 .d180-action span img.logo191{width:36px!important;height:36px!important;max-width:36px!important;max-height:36px!important}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+function logo191(name,label){
+ return '<img class="logo191 logo191-'+name+'" src="ui191/'+name+'.png" alt="" aria-hidden="true" title="'+label+'">';
+}
+const _viewExplore191=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore191();
+ if(!X||!G)return html;
+ html=html.replace('<section class="d180 d189 d190"','<section class="d180 d189 d190 d191"')
+  .replace('<section class="d180 d189 d190 full182"','<section class="d180 d189 d190 d191 full182"');
+ const th=DUNGEON_THEMES[X.themeType]||{};
+ // Nome completo e metadati espliciti: mai Vulc... / Fuoco · Gior...
+ html=html.replace(/<span class="d180-title"><b>[\s\S]*?<\/b><span>[\s\S]*?<\/span><\/span>/,
+  '<span class="d180-title"><b>'+esc(th.nome||"Dungeon")+'</b><span>'+
+  esc(X.themeType||"")+' · Giorno '+G.day+' · '+exploredPct112()+
+  '% esplorato</span></span>');
+ // Piano/Giorno in una riga dedicata sotto il titolo.
+ if(!html.includes('d191-pills')){
+  html=html.replace(/(<span class="d180-pill">🌿 Piano [^<]*<\/span>\s*<span class="d180-pill d180-day190">☀️ Giorno [^<]*<\/span>)/,
+   '<span class="d191-pills">$1</span>');
+ }
+ // Loghi dedicati stile Pokémon.
+ html=html
+  .replace(/(<button class="d180-action action189-squad"[^>]*><span>)[\s\S]*?(<\/span>Squadra)/,
+   "$1"+logo191("squadra","Squadra")+"$2")
+  .replace(/(<button class="d180-action action189-bag"[^>]*><span>)[\s\S]*?(<\/span>Zaino)/,
+   "$1"+logo191("zaino","Zaino")+"$2")
+  .replace(/(<button class="d180-action action189-map"[^>]*><span>)[\s\S]*?(<\/span>(?:Mappa|Zoom))/,
+   "$1"+logo191("mappa","Mappa")+"$2")
+  .replace(/(<button class="d180-gear"[^>]*>)[\s\S]*?(<\/button>)/,
+   "$1"+logo191("impostazioni","Impostazioni")+"$2");
+ return html;
+};
+
+
+// PATCH_V192 — dungeon v1.91 pubblico; Aurora giallo/arancio, Crepuscolo viola.
+const PATCH_V192=true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v192";
+ st.textContent=[
+  ".war115-bar{background:linear-gradient(90deg,#6d28d9,#7c3aed 58%,#a21caf)!important}",
+  ".war115-aurora{background:linear-gradient(90deg,#ffcb05,#ffb340 62%,#ff8a00)!important}",
+  ".x178-war-labels>span:first-child{color:#3b2500!important;text-shadow:0 1px 0 rgba(255,255,255,.45)}",
+  ".x178-war-labels>span:last-child{color:#fff!important;text-shadow:0 1px 3px rgba(46,16,101,.75)}",
+  ".war133-side:first-child{color:#ffb340}.war133-side.r{color:#c4b5fd}"
  ].join("\n");document.head.appendChild(st);
 }catch(e){}})();
 
