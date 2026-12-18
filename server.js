@@ -26,7 +26,7 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "1.76";
+const VERSION = "1.79";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
@@ -1304,6 +1304,19 @@ function handleWeb163(req, res, url){
     sendWeb163(res, 200, MANIFEST163,
       "application/manifest+json; charset=utf-8");
     return true;
+  }
+  if(url.pathname.startsWith("/ui178/")){
+    const name179 = url.pathname.slice("/ui178/".length);
+    if(!/^[a-z0-9-]+\.webp$/.test(name179)) return false;
+    try {
+      const asset179 = fs163.readFileSync(
+        path163.join(__dirname, "public", "ui178", name179));
+      res.writeHead(200, { "Content-Type": "image/webp",
+        "Cache-Control": "public, max-age=86400",
+        "Access-Control-Allow-Origin": "*" });
+      res.end(asset179);
+      return true;
+    } catch(e){ return false; }
   }
   if(url.pathname === "/play/icon.png"){
     res.writeHead(200, { "Content-Type": "image/png",
