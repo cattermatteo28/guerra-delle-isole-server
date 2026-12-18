@@ -27319,7 +27319,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "2.11";
+const APP_VERSION_155 = "2.12";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -37183,6 +37183,328 @@ viewExplore=function(){
   }
  }
  return html;
+};
+
+
+// PATCH_V212_PRIVATE — Nuova guerra online end-to-end + scheda Pokémon.
+// Solo APK privato: server/web pubblicati non toccati.
+// Causa screenshot: il titolo v2.03 chiamava newSlot139('online'), che
+// sceglieva tipo/starter in locale senza scollegare la vecchia sessione;
+// al sync tornava la guerra vecchia (giorno 30) o il server non rispondeva.
+// Ora: pulsante grande coerente, conferma in-game (niente confirm nativo),
+// vecchia partita/sessione conservate finché il server non conferma la
+// nuova guerra, wake-up /health con retry per Render addormentato, POST
+// singolo con timeout lungo (niente duplicati da retry ciechi), errore
+// in-game con Riprova. Scheda Pokémon: tasto Indietro sticky in alto
+// (la v1.99 aveva perso il Chiudi) + pulsante in fondo.
+const PATCH_V212_PRIVATE = true;
+let pendingNewOnline212 = false, authBusy212 = false;
+let authCancel212 = false, lastAuth212 = null;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v212-private";
+ st.textContent=[
+  ".title203-hero img{max-height:50dvh}",
+  ".title203-btn{min-height:64px;margin-bottom:9px}",
+  ".title203-newonline212{background:linear-gradient(180deg,#1d4ed8,#172554);border-color:#93c5fd}",
+  ".title203-newonline212 .title203-ico{width:48px;min-width:48px;padding:0 5px;font-size:11px;font-weight:950;letter-spacing:.5px}",
+  "@media(max-height:760px){.title203-btn{min-height:58px;margin-bottom:7px}.title203-copy b{font-size:18px}}",
+  ".mon212-backbar{position:sticky;top:-16px;z-index:6;margin:-16px -16px 12px;padding:12px 16px;background:linear-gradient(180deg,#2a3866,#24335e);border-bottom:1px solid rgba(255,255,255,.22);border-radius:16px 16px 0 0}",
+  ".mon212-back{width:100%;min-height:52px;font-size:18px;font-weight:950;border-radius:14px}",
+  ".mon212-back-bottom{margin-top:14px}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+// --- Titolo: Nuova partita online = pulsante grande come gli altri ---
+const _viewTitle212 = viewTitle;
+viewTitle = function(){
+ return _viewTitle212().replace(
+  '<button class="title203-newonline" ' +
+    'onclick="newSlot139(\'online\')">Nuova partita online</button>',
+  '<button class="title203-btn title203-newonline212" ' +
+    'onclick="newOnline212()">' +
+    '<span class="title203-ico" aria-hidden="true">NEW</span>' +
+    '<span class="title203-copy"><b>Nuova partita online</b>' +
+    '<span>Lascia la guerra attuale e creane/entrane in una nuova</span>' +
+    '</span></button>');
+};
+
+// --- Conferma in-game: niente viene cancellato in questa fase ---
+function newOnline212(){
+ const info = slotSaveInfo139("online");
+ const summary = info
+  ? "Giorno " + info.day + "/" + WAR_DURATION + " · " + info.faction +
+    " · " + fmt(info.points) + " pt · Squadra di " + info.team
+  : "nessuna partita online salvata";
+ showModal('<div class="center"><div style="font-size:52px">🌐</div>' +
+  "<h2>Nuova partita online?</h2>" +
+  "<p>Partita online attuale:<br><b>" + esc(summary) + "</b></p>" +
+  "<p>Potrai <b>creare una nuova guerra</b> o entrare in un'altra con " +
+  "codice/lista pubblica. La partita attuale viene cancellata " +
+  "<b>solo dopo</b> che il server conferma la nuova: se il server non " +
+  "risponde, resta tutto com'è. La partita offline non viene toccata.</p>" +
+  '<button class="btn-acc" style="width:100%;padding:16px" ' +
+  'onclick="confirmNewOnline212()">🌐 Sì, nuova guerra online</button>' +
+  '<button class="btn-ghost" style="width:100%;padding:14px;margin-top:8px" ' +
+  'onclick="closeModal()">Annulla</button></div>');
+}
+function confirmNewOnline212(){
+ // Salva lo slot corrente, scarica la vecchia partita dalla memoria
+ // (il salvataggio online resta su disco finché il server conferma).
+ if(slot139 === "online"){ if(G) saveGame(true); }
+ else switchSlot139("online");
+ G = null; B = null; X = null; pending140 = null;
+ connected140 = false; pendingNewOnline212 = true;
+ forceCloseModal140();
+ go("online140");
+ toast("🌐 Crea una nuova guerra o entra in un'altra: la vecchia " +
+   "resta finché il server conferma.");
+}
+function cancelNewOnline212(){
+ pendingNewOnline212 = false; authCancel212 = true;
+ forceCloseModal140(); go("titolo");
+ toast("🌐 Nuova guerra annullata: partita online attuale intatta.");
+}
+// Compatibilità: vecchi pulsanti newOnline140 usano il nuovo flusso.
+newOnline140 = newOnline212;
+const _resumeSession212 = resumeSession140;
+resumeSession140 = function(){
+ pendingNewOnline212 = false;
+ return _resumeSession212();
+};
+const _viewOnline140_212 = viewOnline140;
+viewOnline140 = function(){
+ const html = _viewOnline140_212();
+ if(!pendingNewOnline212) return html;
+ return '<div class="card" style="border:2px solid #93c5fd">' +
+  "<h2 style=\"margin-top:0\">🌐 Nuova guerra online</h2>" +
+  "<p>Compila nickname e PIN, poi <b>Crea guerra</b> oppure entra con " +
+  "codice/lista pubblica. La guerra attuale (" +
+  esc(slotSummary139("online")) + ") viene lasciata solo quando il " +
+  "server conferma la nuova.</p>" +
+  '<button class="btn-ghost" style="width:100%;padding:12px" ' +
+  'onclick="cancelNewOnline212()">↩️ Annulla e tieni la guerra attuale</button></div>' +
+  html;
+};
+
+// --- Rete: wake-up con retry, poi un solo POST con timeout lungo ---
+function authTiming212(){
+ const w = (typeof window !== "undefined") ? window : {};
+ return {
+  attempts: Number(w.__212_WAKE_ATTEMPTS || 10),
+  timeout: Number(w.__212_WAKE_TIMEOUT || 12000),
+  delay: Number(w.__212_WAKE_DELAY || 1500),
+  postTimeout: Number(w.__212_POST_TIMEOUT || 30000)
+ };
+}
+async function fetch212(url, path, body, timeoutMs){
+ const opts = { method: body === undefined ? "GET" : "POST",
+  headers: { "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body) };
+ let timer = null;
+ if(typeof AbortController !== "undefined"){
+  const ctl = new AbortController(); opts.signal = ctl.signal;
+  timer = setTimeout(()=>{ try { ctl.abort(); } catch(e){} }, timeoutMs);
+ }
+ let r;
+ try {
+  r = await fetch(String(url || "").replace(/\/+$/, "") + path, opts);
+ } finally { if(timer) clearTimeout(timer); }
+ const json = await r.json().catch(()=>({}));
+ if(!r.ok){
+  const err = new Error(json.error || ("HTTP " + r.status));
+  err.httpStatus212 = r.status;
+  throw err;
+ }
+ return json;
+}
+function showAuthLoading212(text, canCancel){
+ showModal('<div class="center"><div style="font-size:52px">🌐</div>' +
+  "<h2>Connessione al server…</h2><p>" + esc(text) +
+  '<br><span class="small mut">Il server gratuito può metterci circa ' +
+  "un minuto a svegliarsi: resta su questa schermata.</span></p>" +
+  (canCancel
+   ? '<button class="btn-ghost" style="width:100%;padding:12px" ' +
+     'onclick="cancelAuth212()">🏠 Annulla</button>'
+   : '<p class="small mut">Creazione in corso: non chiudere il gioco.</p>') +
+  "</div>");
+}
+function cancelAuth212(){
+ authCancel212 = true;
+ if(!authBusy212){ forceCloseModal140(); go("online140"); }
+}
+function showAuthError212(msg){
+ showModal('<div class="center"><div style="font-size:52px">📡</div>' +
+  "<h2>Server non raggiunto</h2>" +
+  "<p>Non sono riuscito a completare la nuova guerra online" +
+  (msg ? " (" + esc(msg) + ")" : "") +
+  '.<br><span class="small mut">La partita online attuale è intatta: ' +
+  "controlla la connessione e riprova.</span></p>" +
+  '<button class="btn-acc" style="width:100%;padding:16px" ' +
+  'onclick="retryAuth212()">🔄 Riprova</button>' +
+  '<button class="btn-ghost" style="width:100%;padding:12px;margin-top:8px" ' +
+  'onclick="backToAuthForm212()">✏️ Torna al modulo</button>' +
+  '<button class="btn-ghost" style="width:100%;padding:12px;margin-top:8px" ' +
+  'onclick="cancelNewOnline212()">🏠 Torna al titolo</button></div>');
+}
+function backToAuthForm212(){ forceCloseModal140(); go("online140"); }
+function retryAuth212(){
+ if(lastAuth212) return runAuth212(lastAuth212);
+ backToAuthForm212(); return false;
+}
+async function wakeServer212(op){
+ const t = authTiming212();
+ let lastErr = "";
+ for(let attempt = 1; attempt <= t.attempts; attempt++){
+  if(authCancel212) return false;
+  showAuthLoading212("Sveglio il server e sincronizzo" +
+   (attempt > 1 ? " (tentativo " + attempt + "/" + t.attempts + ")" : "") +
+   "…", true);
+  try {
+   await fetch212(op.url, "/health", undefined, t.timeout);
+   return !authCancel212;
+  } catch(e){
+   lastErr = e && e.message ? e.message : String(e);
+   if(attempt < t.attempts)
+    await new Promise(r => setTimeout(r, t.delay));
+  }
+ }
+ const err = new Error(lastErr || "server non raggiunto");
+ err.wake212 = true;
+ throw err;
+}
+function clearOldOnline212(op){
+ try { localStorage.removeItem(ONLINE_SAVE_KEY_139); } catch(e){}
+ if(typeof clearTransient126 === "function") clearTransient126();
+ patchCfg140({ url: op.url, nick: op.nickname, token: null,
+  warId: null, slotId: null, invite: null, queue: [], chat140: [],
+  chatSince140: 0, lastRead140: {}, ghosts: [], lastState: null,
+  presence140: [], creator: false, status: "offline",
+  coop165: null, dungeonRoom162: null });
+ connected140 = false; pending140 = null;
+ G = null; B = null; X = null; draft = null;
+ if(slot139 !== "online") setSlot139("online");
+}
+async function runAuth212(op){
+ if(authBusy212) return false;
+ if(!op.nickname || !op.pin){
+  toast("🌐 Servono nickname e PIN."); return false; }
+ if(op.kind === "join" && !op.invite){
+  toast("🌐 Servono nickname, PIN e codice invito."); return false; }
+ authBusy212 = true; authCancel212 = false; lastAuth212 = op;
+ const oldWarId = cfg140().warId || null;
+ try {
+  const awake = await wakeServer212(op);
+  if(!awake || authCancel212){
+   authBusy212 = false; forceCloseModal140(); go("online140");
+   toast("🌐 Operazione annullata: partita attuale intatta.");
+   return false;
+  }
+  showAuthLoading212(op.kind === "create"
+   ? "Creo la nuova guerra…" : "Entro nella guerra…", false);
+  const t = authTiming212();
+  let out;
+  if(op.kind === "create"){
+   out = await fetch212(op.url, "/wars", {
+    name: op.name, settings: op.settings, visibility: op.visibility,
+    nickname: op.nickname, pin: op.pin }, t.postTimeout);
+  } else if(op.kind === "join"){
+   out = await fetch212(op.url, "/wars/join",
+    { invite: op.invite, nickname: op.nickname, pin: op.pin },
+    t.postTimeout);
+  } else {
+   out = await fetch212(op.url, "/wars/join-public",
+    { warId: op.warId, nickname: op.nickname, pin: op.pin },
+    t.postTimeout);
+  }
+  if(oldWarId && out.warId === oldWarId && pendingNewOnline212){
+   // Codice/lista della guerra attuale: non è una nuova guerra e non
+   // deve cancellare il salvataggio locale esistente.
+   authBusy212 = false; pendingNewOnline212 = false;
+   // Il join puo' ruotare il token: adotta quello nuovo, stesso account.
+   patchCfg140({ token: out.token || cfg140().token,
+    slotId: out.slotId || cfg140().slotId,
+    invite: out.invite || cfg140().invite,
+    lastState: out.state || cfg140().lastState });
+   showModal('<div class="center"><div style="font-size:52px">🌐</div>' +
+    "<h2>È la guerra attuale</h2><p>Questo codice porta alla guerra " +
+    "online che hai già (" + esc(slotSummary139("online")) + "). " +
+    "Non ho cancellato nulla.</p>" +
+    '<button class="btn-acc" style="width:100%;padding:16px" ' +
+    'onclick="forceCloseModal140();onlineEntry139()">▶️ Entra nella guerra attuale</button>' +
+    '<button class="btn-ghost" style="width:100%;padding:12px;margin-top:8px" ' +
+    'onclick="forceCloseModal140();go(\'titolo\')">🏠 Torna al titolo</button></div>');
+   return false;
+  }
+  // Solo ora, a conferma server avvenuta, la vecchia partita viene via.
+  clearOldOnline212(op);
+  pendingNewOnline212 = false; authBusy212 = false;
+  forceCloseModal140();
+  const ok = await afterAuth140(out);
+  if(op.kind === "create")
+   toast("🏝️ Nuova guerra creata! Codice invito: " +
+    (out.invite || cfg140().invite || ""));
+  else toast(out.recovered
+   ? "🌐 Account recuperato nella nuova guerra."
+   : "⚔️ Sei entrato nella nuova guerra!");
+  return ok;
+ } catch(e){
+  authBusy212 = false;
+  if(authCancel212){ forceCloseModal140(); go("online140"); return false; }
+  showAuthError212(e && e.message);
+  return false;
+ }
+}
+const _loginCreate212 = loginCreate140;
+loginCreate140 = async function(opts){
+ opts = opts || {};
+ if(opts.legacyFaction) return _loginCreate212(opts);
+ const inp = loginInputs140(opts);
+ return runAuth212({ kind: "create", url: inp.url,
+  nickname: inp.nickname, pin: inp.pin,
+  name: opts.name !== undefined ? opts.name
+   : (elVal140("onl140-name") || "Guerra di Asteria"),
+  settings: {
+   dungeonMinutes: Number(opts.dungeonMinutes !== undefined
+    ? opts.dungeonMinutes : elVal140("onl140-dungeon-min") || 10),
+   dayDeadlineHours: Number(opts.dayDeadlineHours !== undefined
+    ? opts.dayDeadlineHours : elVal140("onl140-day-deadline") || 24) },
+  visibility: opts.visibility || elVal140("onl164-visibility") || "private" });
+};
+const _loginJoin212 = loginJoin140;
+loginJoin140 = async function(opts){
+ opts = opts || {};
+ if(opts.legacyFaction) return _loginJoin212(opts);
+ const inp = loginInputs140(opts);
+ return runAuth212({ kind: "join", url: inp.url,
+  nickname: inp.nickname, pin: inp.pin,
+  invite: opts.invite !== undefined ? opts.invite
+   : elVal140("onl140-invite") });
+};
+const _joinPublic212 = joinPublic164;
+joinPublic164 = async function(warId, opts){
+ opts = opts || {};
+ if(opts.legacyFaction) return _joinPublic212(warId, opts);
+ const inp = loginInputs140(opts);
+ return runAuth212({ kind: "public", url: inp.url, warId: warId,
+  nickname: inp.nickname, pin: inp.pin });
+};
+
+// --- Scheda Pokémon: Indietro chiaro, sticky in alto e in fondo ---
+const _showMonDetail212 = showMonDetail;
+showMonDetail = function(u){
+ const mon = findMon(u);
+ if(!mon) return;
+ _showMonDetail212(u);
+ const el = document.getElementById("modal");
+ if(!el) return;
+ const back = '<button class="btn-acc mon212-back" ' +
+  'onclick="closeModal()">← Indietro</button>';
+ el.innerHTML = '<div class="mon212-backbar">' + back + "</div>" +
+  el.innerHTML +
+  '<button class="btn-acc mon212-back mon212-back-bottom" ' +
+  'onclick="closeModal()">← Indietro</button>';
+ el.scrollTop = 0;
 };
 
 // ---------- AVVIO ----------
