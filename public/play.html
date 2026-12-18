@@ -27311,7 +27311,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "2.01";
+const APP_VERSION_155 = "2.02";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -35866,6 +35866,55 @@ endTurnStatus = function(){
   if(B) for(const c of B.allies.concat(B.foes))
     if(vol(c).uproar201>0) vol(c).uproar201--;
   return r;
+};
+
+
+// PATCH_V202 — Leggibilità screenshot Guerra + dungeon.
+// 1) Guerra: "2.652 Punti fazione" si spezzava in due righe
+//    (26 / 52) perché le due statistiche stavano in colonne
+//    strette. Ora Punti fazione e Contributo sono due righe
+//    intere: etichetta a sinistra, numero intero a destra,
+//    mai a capo (white-space:nowrap + cifre tabellari).
+// 2) Dungeon, solo scheda squadra sotto la mappa: via i nomi
+//    troncati (Snor..., Azu...), foto Pokémon più grandi,
+//    restano Lv., barra PS e PS. Nome solo per accessibilità
+//    (aria-label/title/alt), non visibile. Altre schermate
+//    invariate.
+const PATCH_V202 = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v202";
+ st.textContent=[
+  // --- Guerra: punti fazione interi e leggibili ---
+  ".x178-faction-grid{grid-template-columns:88px 78px minmax(0,1fr);gap:9px}",
+  ".x178-faction-stats{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0}",
+  ".x178-faction-stats>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;padding:6px 9px;border-radius:12px;background:rgba(5,11,36,.42);border:1px solid rgba(255,203,5,.22)}",
+  ".x178-faction-stats span{order:1;display:block;white-space:nowrap}",
+  ".x178-faction-stats b{order:2;font-size:23px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:.2px}",
+  "@media(max-width:380px){.x178-faction-grid{grid-template-columns:76px 68px minmax(0,1fr);gap:7px}.x178-faction-stats b{font-size:20px}.x178-faction-stats>div{padding:5px 7px}}",
+  // --- Dungeon: scheda squadra solo foto grandi + Lv. + PS ---
+  ".d180-team.d202-team{gap:3px;padding:7px 5px 6px}",
+  ".d202-team .d180-mon .sprite-wrap{height:54px}",
+  ".d202-team .d180-mon .mon-sprite{width:54px;height:54px;max-width:100%}",
+  ".d202-team .d180-mon small{font-size:10px;line-height:1.2;white-space:nowrap}",
+  ".d202-team .d202-lv{font-weight:900;color:#fff7dc}",
+  ".d202-team .d180-hp{height:6px;margin:3px 1px}",
+  "@media(max-height:730px){.d202-team .d180-mon .sprite-wrap{height:44px}.d202-team .d180-mon .mon-sprite{width:44px;height:44px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+// Scheda squadra dungeon: niente nome visibile, foto protagonista.
+dungeonTeam180=function(){
+ return '<div class="d180-team d202-team" aria-label="Squadra">'+(G.team||[]).map(function(m){
+  const max=statsOf(m)[0], pct=Math.max(0,Math.min(100,Math.round(m.hp/max*100)));
+  const cls=pct>50?"":pct>22?"mid":"low";
+  return '<div class="d180-mon" role="img" aria-label="'+esc(monName(m))+
+   ' Lv. '+m.level+', PS '+Math.max(0,m.hp)+' su '+max+'" title="'+
+   esc(monName(m))+'">'+spriteImg(m,"d180-sprite d202-sprite")+
+   '<small class="d202-lv">Lv. '+m.level+'</small>'+
+   '<div class="d180-hp"><i class="'+cls+'" style="width:'+pct+'%"></i></div>'+
+   '<small>PS '+Math.max(0,m.hp)+'/'+max+'</small></div>';
+ }).join("")+'</div>';
 };
 
 // ---------- AVVIO ----------
