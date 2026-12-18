@@ -27311,7 +27311,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "2.02";
+const APP_VERSION_155 = "2.06";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -35915,6 +35915,336 @@ dungeonTeam180=function(){
    '<div class="d180-hp"><i class="'+cls+'" style="width:'+pct+'%"></i></div>'+
    '<small>PS '+Math.max(0,m.hp)+'/'+max+'</small></div>';
  }).join("")+'</div>';
+};
+
+// PATCH_V203_PRIVATE — Schermata iniziale ufficiale (solo APK privato).
+// Grafica dall'immagine approvata da Matteo: logo Guerra delle Isole,
+// stemmi Aurora/Crepuscolo e arcipelago in ui203/. Pulsanti e dati reali
+// degli slot separati offline/online; server/web non toccati.
+const PATCH_V203_PRIVATE = true;
+const OFFICIAL_LOGO_203 = "ui203/logo-official.webp";
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v203-private";
+ st.textContent=[
+  "body.title203{background:#06142f!important;overflow-x:hidden}",
+  "body.title203:before{display:none!important}",
+  "body.title203 #hud{display:none!important}",
+  "body.title203 #app{max-width:430px;margin:0 auto;padding:0!important}",
+  ".title203{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:linear-gradient(180deg,#0a2a63 0,#12356f 42%,#071735 72%,#040d24 100%);color:#fff;overflow:hidden}",
+  ".title203-hero{flex:none;line-height:0;background:#0a2a63}",
+  ".title203-hero img{display:block;width:100%;height:auto;max-height:56dvh;object-fit:contain;object-position:center top;margin:0 auto}",
+  ".title203-panel{position:relative;z-index:2;margin:-16px 14px 0;padding:14px;border-radius:23px;background:linear-gradient(180deg,rgba(13,35,78,.97),rgba(5,17,45,.98));border:1px solid rgba(139,164,255,.42);box-shadow:0 18px 42px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.14)}",
+  ".title203-btn{width:100%;min-height:74px;display:flex;align-items:center;justify-content:center;gap:12px;text-align:center;border-radius:16px;padding:11px 14px;margin:0 0 11px;color:#fff;border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px rgba(255,255,255,.28),0 8px 20px rgba(0,0,0,.28)}",
+  ".title203-btn:last-of-type{margin-bottom:0}",
+  ".title203-btn:disabled{opacity:.58;filter:saturate(.55)}",
+  ".title203-continue{background:linear-gradient(180deg,#ffd94d,#f5ad00);color:#2b1d00;border-color:#ffe89a}",
+  ".title203-online{background:linear-gradient(180deg,#2f8cff,#1260d8);border-color:#8fc6ff}",
+  ".title203-new{background:linear-gradient(180deg,#243a6d,#101f49);border-color:rgba(139,164,255,.48)}",
+  ".title203-ico{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:rgba(255,255,255,.18);font-size:21px;line-height:1}",
+  ".title203-continue .title203-ico{background:rgba(91,55,0,.14);font-size:12px;font-weight:950;letter-spacing:.4px}",
+  ".title203-copy{min-width:0}.title203-copy b{display:block;font-size:clamp(19px,5.4vw,24px);line-height:1.08;letter-spacing:.2px;text-transform:uppercase;text-shadow:0 2px 5px rgba(0,0,0,.22)}",
+  ".title203-copy span{display:block;margin-top:4px;font-size:13.5px;line-height:1.25;font-weight:700;opacity:.88}",
+  ".title203-newonline{display:block;width:100%;min-height:38px;margin-top:8px;padding:7px;background:transparent;border:0;box-shadow:none;color:#bcd2ff;font-size:13px;text-decoration:underline}",
+  ".title203-foot{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:5px;padding:13px 20px calc(12px + env(safe-area-inset-bottom));text-align:center;color:#c7d4f5;font-size:12.5px;line-height:1.35}",
+  ".title203-version{align-self:flex-end;color:#9fb2dc;font-size:11.5px;margin-top:2px}",
+  ".title203 button:focus-visible{outline:3px solid #fff;outline-offset:2px}",
+  "@media(max-height:760px){.title203-hero img{width:min(100%,calc((100dvh - 318px)*.922));max-height:none}.title203-panel{margin-top:-12px;padding:10px}.title203-btn{min-height:62px;margin-bottom:8px;padding:8px 11px}.title203-copy b{font-size:19px}.title203-copy span{font-size:12.5px;margin-top:2px}.title203-foot{padding-top:8px;font-size:11.5px}}",
+  "@media(max-width:360px){.title203-panel{margin-left:9px;margin-right:9px}.title203-ico{width:32px;height:32px}.title203-copy b{font-size:18px}}"
+ ].join("\n");document.head.appendChild(st);
+ const icon=document.querySelector('link[rel="icon"]');
+ if(icon)icon.href="ui203/logo-icon.png";
+ const touch=document.querySelector('link[rel="apple-touch-icon"]');
+ if(touch)touch.href="ui203/logo-icon.png";
+}catch(e){}})();
+
+const _render203 = render;
+render = function(){
+ if(document.body&&document.body.classList)
+  document.body.classList.toggle("title203",screen==="titolo");
+ return _render203();
+};
+
+viewTitle = function(){
+ const off=hasSaveSlot139("offline");
+ const onl=hasSaveSlot139("online");
+ const summary=function(mode){
+  return slotSummary139(mode).replace("squadra di","Squadra di");
+ };
+ return '<section class="title203" aria-label="Pokémon: Guerra delle Isole">'+
+  '<div class="title203-hero"><img src="ui203/title-hero.webp" '+
+   'alt="Logo ufficiale Pokémon Guerra delle Isole, stemmi Aurora e '+
+   'Crepuscolo e Arcipelago Asteria"></div>'+
+  '<div class="title203-panel">'+
+   '<button class="title203-btn title203-continue" '+
+    (off?'onclick="continueSlot139(\'offline\')"':'disabled')+'>'+
+    '<span class="title203-ico" aria-hidden="true">OFF</span>'+
+    '<span class="title203-copy"><b>Continua offline</b><span>'+
+    esc(off?summary("offline"):"Nessuna partita offline salvata")+
+    '</span></span></button>'+
+   '<button class="title203-btn title203-online" '+
+    'onclick="onlineEntry139()">'+
+    '<span class="title203-ico" aria-hidden="true">◎</span>'+
+    '<span class="title203-copy"><b>Guerra online</b><span>'+
+    esc(onl?summary("online"):
+      "nuova guerra con amici (codice invito)")+
+    '</span></span></button>'+
+   '<button class="title203-btn title203-new" '+
+    'onclick="newSlot139(\'offline\')">'+
+    '<span class="title203-ico" aria-hidden="true">NEW</span>'+
+    '<span class="title203-copy"><b>Nuova partita offline</b></span>'+
+   '</button>'+
+   (onl?'<button class="title203-newonline" '+
+     'onclick="newSlot139(\'online\')">Nuova partita online</button>':"")+
+  '</div>'+
+  '<footer class="title203-foot">'+
+   '<div>Salvataggio automatico separato per slot · Controlli touch, '+
+   'frecce e WASD</div>'+
+   '<div class="title203-version">Versione '+esc(APP_VERSION_155)+
+   '</div></footer></section>';
+};
+
+// PATCH_V204_PRIVATE — Home ufficiale per alleanza + leggibilità.
+// Solo APK privato: server/web non toccati. Corregge NEW sul titolo,
+// punti fazione/contributo tagliati in Guerra, avviso evoluzione poco
+// leggibile e rende la Home come lo screenshot approvato, con una card
+// Esplora illustrata diversa per ciascuno dei 18 dungeon.
+const PATCH_V204_PRIVATE = true;
+const EXPLORE_ART_204 = {
+ Normale:"normale",Fuoco:"fuoco",Acqua:"acqua",Erba:"erba",
+ Elettro:"elettro",Ghiaccio:"ghiaccio",Lotta:"lotta",Veleno:"veleno",
+ Terra:"terra",Volante:"volante",Psico:"psico",Coleottero:"coleottero",
+ Roccia:"roccia",Spettro:"spettro",Drago:"drago",Buio:"buio",
+ Acciaio:"acciaio",Folletto:"folletto"
+};
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v204-private";
+ st.textContent=[
+  // Titolo: icona e testo in colonne separate, NEW mai sopra la scritta.
+  ".title203-btn{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;column-gap:10px}",
+  ".title203-ico{justify-self:start}.title203-copy{grid-column:2;text-align:center;min-width:0}",
+  ".title203-new .title203-ico{width:48px;min-width:48px;padding:0 5px;font-size:11px;font-weight:950;letter-spacing:.5px}",
+  "@media(max-width:360px){.title203-btn{grid-template-columns:42px minmax(0,1fr) 42px;column-gap:7px}.title203-new .title203-ico{width:42px;min-width:42px;font-size:10px}}",
+  // Guerra: numero sopra, etichetta sotto; colonne dimensionate sul telefono.
+  ".x178-faction-grid{grid-template-columns:84px 68px minmax(0,1fr);gap:8px}",
+  ".x178-faction-grid>div:first-child img,.x178-faction-grid>div:first-child svg{max-width:84px;height:auto}",
+  ".x178-faction-grid .big{font-size:42px}.x178-faction-stats{gap:7px;min-width:0}",
+  ".x178-faction-stats>div{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:7px 9px;overflow:visible}",
+  ".x178-faction-stats b{order:1;font-size:24px;line-height:1.05;white-space:nowrap;font-variant-numeric:tabular-nums}",
+  ".x178-faction-stats span{order:2;font-size:11.5px;line-height:1.15;white-space:nowrap}",
+  "@media(max-width:380px){.x178-faction-grid{grid-template-columns:70px 58px minmax(0,1fr);gap:6px}.x178-faction-grid>div:first-child img,.x178-faction-grid>div:first-child svg{max-width:70px}.x178-faction-grid .big{font-size:36px}.x178-faction-stats>div{padding:6px 7px}.x178-faction-stats b{font-size:20px}.x178-faction-stats span{font-size:10.5px}}",
+  // Evoluzione: scelta oro come titolo, avviso rosso scuro ad alto contrasto.
+  ".evo204-choice{border:2px solid #ffe89a!important;border-radius:18px!important;padding:14px!important;box-shadow:0 12px 28px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.55)!important}",
+  ".evo204-warning{display:block;margin-top:11px;padding:10px 11px;border-radius:12px;background:linear-gradient(180deg,#991b1b,#7f1d1d);border:2px solid #fecaca;color:#fff!important;font-size:14px!important;line-height:1.35;font-weight:850;text-shadow:0 1px 3px rgba(0,0,0,.55)}",
+  ".evo204-warning b{color:#fff}",
+  // Home screenshot: cornice/header dell'alleanza, Aurora oro, Crepuscolo viola.
+  "body.home204-aurora #hud .x178-hud-day,body.home204-aurora #hud .x178-hud-pill,body.home204-aurora #hud .x178-gear{border-color:rgba(255,176,64,.82);box-shadow:inset 0 1px rgba(255,255,255,.16),0 0 0 1px rgba(255,138,0,.18),0 6px 18px rgba(0,0,0,.28)}",
+  "body.home204-crepuscolo #hud .x178-hud-day,body.home204-crepuscolo #hud .x178-hud-pill,body.home204-crepuscolo #hud .x178-gear{border-color:rgba(196,181,253,.82);box-shadow:inset 0 1px rgba(255,255,255,.16),0 0 0 1px rgba(124,77,255,.22),0 6px 18px rgba(0,0,0,.28)}",
+  ".x178-hero.home204{border-width:2px;border-radius:20px;min-height:198px;padding:19px 14px}",
+  ".x178-hero.home204.aurora{border-color:#ffb340;background:radial-gradient(circle at 84% 12%,rgba(255,203,5,.52),transparent 34%),radial-gradient(circle at 8% 90%,rgba(255,122,26,.34),transparent 38%),linear-gradient(145deg,#2a1a05 0,#5c3408 34%,#17265e 72%,#7a430d);box-shadow:0 16px 36px rgba(0,0,0,.42),inset 0 0 0 2px rgba(255,232,154,.72),inset 0 0 0 5px rgba(69,39,0,.72),inset 0 1px rgba(255,255,255,.28)}",
+  ".x178-hero.home204.crepuscolo{border-color:#c4b5fd;background:radial-gradient(circle at 84% 12%,rgba(196,181,253,.55),transparent 34%),radial-gradient(circle at 8% 90%,rgba(124,77,255,.38),transparent 38%),linear-gradient(145deg,#050b24,#24164f 52%,#51358f);box-shadow:0 16px 36px rgba(0,0,0,.42),inset 0 0 0 2px rgba(221,214,254,.68),inset 0 0 0 5px rgba(38,20,82,.78),inset 0 1px rgba(255,255,255,.24)}",
+  ".x178-hero.home204 .x178-hero-copy small{color:#ffe9a8;font-style:italic}.x178-hero.home204.crepuscolo .x178-hero-copy small{color:#ddd6fe}",
+  ".x178-hero.home204 .x178-hero-copy h1{font-size:36px;letter-spacing:.4px}.x178-hero.home204 .x178-ace{width:118px;height:138px}",
+  ".x178-actions{gap:9px}.x178-action-card{height:202px;border-radius:18px}",
+  "body.home204-aurora .x178-action-card,body.home204-aurora .x179-dex{border-color:rgba(255,176,64,.78)}",
+  "body.home204-crepuscolo .x178-action-card,body.home204-crepuscolo .x179-dex{border-color:rgba(196,181,253,.72)}",
+  ".x178-action-card>img{object-position:38% 68%}.home204-card-icon{position:absolute;z-index:2;top:12px;left:50%;transform:translateX(-50%);width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:rgba(5,11,36,.42);border:1px solid rgba(255,232,154,.78);color:#ffe9a8;font-size:23px;font-weight:950;text-shadow:0 2px 8px #000;box-shadow:0 6px 18px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.25)}",
+  "body.home204-crepuscolo .home204-card-icon{border-color:rgba(221,214,254,.82);color:#ede9fe}",
+  ".x178-action-copy b{font-size:18px}.x178-action-copy span{font-size:11.5px;font-weight:800}",
+  "body.home204-aurora .h114-nav button.active177{box-shadow:inset 0 0 0 1px rgba(255,176,64,.9),0 0 18px rgba(255,138,0,.32)}",
+  "body.home204-crepuscolo .h114-nav button.active177{box-shadow:inset 0 0 0 1px rgba(196,181,253,.9),0 0 18px rgba(124,77,255,.38)}",
+  "@media(max-width:380px){.x178-hero.home204{min-height:184px;padding:16px 10px}.x178-hero.home204 .x178-hero-copy h1{font-size:30px}.x178-hero.home204 .x178-ace{width:96px;height:120px}.x178-action-card{height:184px}.home204-card-icon{width:36px;height:36px;font-size:20px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _render204 = render;
+render = function(){
+ const alliance=(typeof G!=="undefined"&&G&&G.alliance)||"";
+ if(document.body&&document.body.classList){
+  document.body.classList.toggle("home204-aurora",screen==="villaggio"&&alliance==="Aurora");
+  document.body.classList.toggle("home204-crepuscolo",screen==="villaggio"&&alliance==="Crepuscolo");
+ }
+ return _render204();
+};
+
+const _viewVillage204 = viewVillage;
+viewVillage = function(){
+ let html=_viewVillage204();
+ if(!G)return html;
+ const themeType=(typeof X!=="undefined"&&X&&X.day===G.day&&X.themeType)
+  ?X.themeType:themeForDay(G.day);
+ const slug=EXPLORE_ART_204[themeType]||"normale";
+ const theme=DUNGEON_THEMES[themeType];
+ html=html.replace('class="x178-hero ','class="x178-hero home204 ');
+ html=html.replace('src="ui178/home-explore.webp" alt=""',
+  'src="ui204/explore-'+slug+'.webp" alt="Pikachu verso '+esc(theme.nome)+'"');
+ const icons=["🧭","⌂","⚔"];
+ let iconIndex=0;
+ html=html.replace(/<span class="x178-chev">›<\/span>/g,function(match){
+  const icon=icons[iconIndex++]||"›";
+  return '<span class="home204-card-icon" aria-hidden="true">'+icon+'</span>'+match;
+ });
+ return html;
+};
+
+const _promptEvolution204 = promptEvolution;
+promptEvolution = function(){
+ const oldShowModal=showModal;
+ showModal=function(html){
+  html=String(html)
+   .replace(/class="btn-acc" style="text-align:left"/g,
+    'class="btn-acc evo204-choice" style="text-align:left"')
+   .replace(/<br><span class="small" style="color:#ffb340">⚠️ /g,
+    '<span class="evo204-warning"><b>⚠️ Attenzione:</b> ');
+  return oldShowModal(html);
+ };
+ try{return _promptEvolution204();}
+ finally{showModal=oldShowModal;}
+};
+
+// PATCH_V205_PRIVATE — allineamenti Home/Guerra dagli screenshot.
+// Solo APK privato: server/web non toccati. Le card Villaggio/Guerra
+// hanno già il logo incorporato nell'immagine: resta solo la bussola
+// aggiunta su Esplora, così nessun logo si sovrappone a un altro.
+const PATCH_V205_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v205-private";
+ st.textContent=[
+  // Home hero: CREPUSCOLO deve stare nella colonna centrale a ogni
+  // larghezza telefono, senza invadere stemma o Pokémon ace.
+  ".x178-hero.home204{padding:16px 12px;overflow:hidden}",
+  ".x178-hero.home204 .x178-hero-grid{grid-template-columns:72px minmax(0,1fr) 84px;gap:4px;width:100%;box-sizing:border-box}",
+  ".x178-hero.home204 .x178-hero-crest{min-width:0}.x178-hero.home204 .x178-hero-crest img,.x178-hero.home204 .x178-hero-crest svg{width:68px;max-width:68px;height:auto}",
+  ".x178-hero.home204 .x178-hero-copy{min-width:0;overflow:hidden}",
+  ".x178-hero.home204 .x178-hero-copy small{font-size:17px;line-height:1.1}",
+  ".x178-hero.home204 .x178-hero-copy h1{font-size:clamp(21px,6.2vw,27px);line-height:1.05;letter-spacing:0;white-space:nowrap;max-width:100%}",
+  ".x178-hero.home204 .x178-faction-pill{max-width:100%;box-sizing:border-box;font-size:12px;padding:6px 9px;white-space:nowrap}",
+  ".x178-hero.home204 .x178-ace{width:84px;height:108px;max-width:84px;justify-self:end;object-fit:contain;object-position:center}",
+  "@media(max-width:380px){.x178-hero.home204{padding:15px 10px}.x178-hero.home204 .x178-hero-grid{grid-template-columns:64px minmax(0,1fr) 76px;gap:3px}.x178-hero.home204 .x178-hero-crest img,.x178-hero.home204 .x178-hero-crest svg{width:60px;max-width:60px}.x178-hero.home204 .x178-hero-copy h1{font-size:clamp(20px,6.1vw,24px)}.x178-hero.home204 .x178-ace{width:76px;height:100px;max-width:76px}}",
+  "@media(max-width:340px){.x178-hero.home204 .x178-hero-grid{grid-template-columns:56px minmax(0,1fr) 66px}.x178-hero.home204 .x178-hero-crest img,.x178-hero.home204 .x178-hero-crest svg{width:52px;max-width:52px}.x178-hero.home204 .x178-hero-copy h1{font-size:19px}.x178-hero.home204 .x178-ace{width:66px;height:90px;max-width:66px}}",
+  // Card Home: una sola icona per card. Villaggio e Guerra usano il
+  // logo già presente nelle rispettive immagini ui178.
+  ".x178-actions .home204-card-icon{pointer-events:none}",
+  // Guerra: i due riquadri hanno stessa larghezza, altezza e padding;
+  // numero ed etichetta partono dalla stessa linea verticale.
+  ".x178-faction-grid{grid-template-columns:78px 62px minmax(0,1fr);gap:8px;align-items:stretch}",
+  ".x178-faction-grid>div:first-child,.x178-faction-grid>div:nth-child(2){align-self:center;min-width:0}",
+  ".x178-faction-stats{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:7px;width:100%;min-width:0;box-sizing:border-box;align-items:stretch}",
+  ".x178-faction-stats>div{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:start;width:100%;min-height:58px;box-sizing:border-box;padding:8px 10px;margin:0;overflow:hidden}",
+  ".x178-faction-stats b,.x178-faction-stats span{display:block;width:100%;box-sizing:border-box;text-align:left}",
+  "@media(max-width:380px){.x178-faction-grid{grid-template-columns:68px 54px minmax(0,1fr);gap:6px}.x178-faction-stats>div{min-height:54px;padding:7px 8px}}",
+  "@media(max-width:340px){.x178-faction-grid{grid-template-columns:60px 48px minmax(0,1fr);gap:5px}.x178-faction-stats b{font-size:18px}.x178-faction-stats span{font-size:10px}}",
+  // Torneo: coppa centrata sia nella sua colonna sia nel riquadro.
+  ".x178-qual-grid{display:grid;grid-template-columns:82px minmax(0,1fr);gap:12px;align-items:center}",
+  ".x178-qual-grid>img{display:block;width:78px;height:78px;max-width:78px;margin:0 auto;justify-self:center;align-self:center;object-fit:cover;object-position:center center;border-radius:17px}",
+  "@media(max-width:380px){.x178-qual-grid{grid-template-columns:74px minmax(0,1fr);gap:10px}.x178-qual-grid>img{width:70px;height:70px;max-width:70px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewVillage205 = viewVillage;
+viewVillage = function(){
+ let html=_viewVillage205();
+ // v2.04 aggiungeva bussola/casa/spade sopra tutte le card. Casa e
+ // spade esistono già nelle immagini Villaggio/Guerra: rimuovi solo
+ // quelle due sovrapposizioni e conserva la bussola di Esplora.
+ html=html
+  .replace('<span class="home204-card-icon" aria-hidden="true">⌂</span>','')
+  .replace('<span class="home204-card-icon" aria-hidden="true">⚔</span>','');
+ return html;
+};
+
+// PATCH_V206_PRIVATE — Guerra/Home compatti + Altare di fazione.
+// Solo APK privato: server/web non toccati.
+const PATCH_V206_PRIVATE = true;
+const ALTAR_NAMES_206 = {
+ Normale:"Altare del Focolare",Fuoco:"Altare della Fiamma",
+ Acqua:"Altare delle Maree",Erba:"Altare della Radura",
+ Elettro:"Altare della Tempesta",Ghiaccio:"Altare del Gelo Eterno",
+ Lotta:"Altare del Coraggio",Veleno:"Altare della Palude",
+ Terra:"Altare delle Dune",Volante:"Altare dei Venti",
+ Psico:"Altare della Mente",Coleottero:"Altare del Bosco Antico",
+ Roccia:"Altare della Montagna",Spettro:"Altare delle Ombre",
+ Drago:"Altare del Drago Antico",Buio:"Altare dell'Oscurità",
+ Acciaio:"Altare della Forgia",Folletto:"Altare delle Fate"
+};
+const WAR_ITEM_LORE_206 = {
+ medaglia:"Forse la portava un messaggero caduto tra le isole: chi la depone sull'altare ne eredita il coraggio.",
+ cristallo:"Un frammento di energia elementale cristallizzato nelle battaglie degli antichi guerrieri di Asteria.",
+ emblema:"Il sigillo delle antiche alleanze: sull'altare rinnova il giuramento della tua fazione.",
+ reliquia:"Un vaso rituale tramandato da secoli, ritrovato tra rovine, dungeon e campi di battaglia."
+};
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v206-private";
+ st.textContent=[
+  // Guerra: crest+posizione sopra, due statistiche a tutta larghezza
+  // sotto. Niente colonna stretta, numeri tagliati o vuoto a destra.
+  ".x178-faction-card:after{display:none}",
+  ".x178-faction-grid{display:grid;grid-template-columns:82px minmax(0,1fr);grid-template-rows:auto auto;gap:8px 12px;align-items:center;width:100%;box-sizing:border-box}",
+  ".x178-faction-grid>div:first-child{grid-column:1;grid-row:1;display:grid;place-items:center;min-width:0}",
+  ".x178-faction-grid>div:first-child img,.x178-faction-grid>div:first-child svg{width:76px;max-width:76px;height:auto}",
+  ".x178-faction-grid>div:nth-child(2){grid-column:2;grid-row:1;min-width:0;white-space:nowrap}",
+  ".x178-faction-grid .big{font-size:46px;line-height:1}.x178-faction-grid .lab{font-size:13px;margin-top:3px}",
+  ".x178-faction-stats{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;width:100%;min-width:0;box-sizing:border-box}",
+  ".x178-faction-stats>div{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;width:100%;min-height:66px;box-sizing:border-box;padding:9px 8px;margin:0;overflow:hidden;border-radius:14px;background:linear-gradient(160deg,rgba(35,55,120,.72),rgba(5,11,36,.58));border:1px solid rgba(196,181,253,.34);box-shadow:inset 0 1px rgba(255,255,255,.1)}",
+  ".x178-faction-stats b{order:1;display:block;width:100%;box-sizing:border-box;text-align:center;font-size:27px;line-height:1.05;white-space:nowrap;font-variant-numeric:tabular-nums}",
+  ".x178-faction-stats span{order:2;display:block;width:100%;box-sizing:border-box;text-align:center;font-size:12px;line-height:1.2;white-space:nowrap;color:#c7d2fe}",
+  "@media(max-width:380px){.x178-faction-grid{grid-template-columns:72px minmax(0,1fr);gap:7px 9px}.x178-faction-grid>div:first-child img,.x178-faction-grid>div:first-child svg{width:68px;max-width:68px}.x178-faction-grid .big{font-size:40px}.x178-faction-stats{gap:7px}.x178-faction-stats>div{min-height:60px;padding:8px 5px}.x178-faction-stats b{font-size:23px}.x178-faction-stats span{font-size:11px}}",
+  // Torneo: coppa grande, centrata nella colonna e rispetto al testo.
+  ".x178-qual-grid{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;width:100%;box-sizing:border-box}",
+  ".x178-qual-grid>img{display:block;width:88px;height:88px;max-width:88px;margin:0 auto;justify-self:center;align-self:center;object-fit:cover;object-position:center center;border-radius:18px}",
+  "@media(max-width:380px){.x178-qual-grid{grid-template-columns:86px minmax(0,1fr);gap:10px}.x178-qual-grid>img{width:80px;height:80px;max-width:80px}}",
+  // Home hero: niente altezza minima/fascia vuota in basso.
+  ".x178-hero.home204{min-height:0!important;padding:14px 12px 13px!important}",
+  ".x178-hero.home204:after{display:none!important}",
+  ".x178-hero.home204 .x178-hero-grid{align-items:center}",
+  ".x178-hero.home204 .x178-ace{width:82px;height:96px;max-width:82px}",
+  ".x178-hero.home204 .x178-hero-copy>div.small{margin-top:6px!important;line-height:1.25}",
+  "@media(max-width:380px){.x178-hero.home204{padding:13px 10px 12px!important}.x178-hero.home204 .x178-ace{width:74px;height:90px;max-width:74px}}",
+  // Altare tematico Villaggio.
+  ".altar206{position:relative;overflow:hidden;border-color:rgba(255,203,5,.48)!important;background:radial-gradient(circle at 50% -15%,rgba(255,203,5,.28),transparent 42%),linear-gradient(160deg,rgba(43,27,94,.97),rgba(7,17,45,.98))!important}",
+  ".altar206:before{content:'';position:absolute;inset:7px;border:1px solid rgba(255,232,154,.24);border-radius:14px;pointer-events:none}",
+  ".altar206-head{position:relative;text-align:center;padding:4px 8px 10px}",
+  ".altar206-flame{font-size:30px;line-height:1;filter:drop-shadow(0 0 12px rgba(255,170,0,.85))}",
+  ".altar206-head h3{margin:5px 0 4px;font-family:Georgia,serif;font-size:23px;color:#fff7dc;text-shadow:0 2px 10px #000}",
+  ".altar206-head p{margin:0;color:#dbe4ff;font-size:12.5px;line-height:1.45}",
+  ".altar206-row{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr);gap:11px;align-items:center;padding:11px 4px;border-top:1px solid rgba(196,181,253,.2)}",
+  ".altar206-icon{width:62px;height:62px;object-fit:contain;filter:drop-shadow(0 7px 12px rgba(0,0,0,.45))}",
+  ".altar206-copy{min-width:0}.altar206-copy b{display:block;font-size:16px;line-height:1.2}",
+  ".altar206-copy span{display:block;color:#c7d2fe;font-size:11.5px;line-height:1.35;margin:3px 0 8px}",
+  ".altar206-offer{width:100%;min-height:44px;border-radius:13px;font-size:15px;font-weight:950}",
+  ".altar206-empty{position:relative;text-align:center;color:#dbe4ff;font-size:12.5px;line-height:1.5;padding:10px 8px 4px;border-top:1px solid rgba(196,181,253,.2)}",
+  "@media(max-width:380px){.altar206-row{grid-template-columns:56px minmax(0,1fr);gap:9px}.altar206-icon{width:54px;height:54px}.altar206-head h3{font-size:21px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+function altarName206(type){
+ return ALTAR_NAMES_206[type] || "Altare della Fazione";
+}
+// Lore anche nelle descrizioni Zaino, senza cambiare punti/economia.
+for(const id of WAR_ITEM_IDS){
+ if(ITEMS[id]&&WAR_ITEM_LORE_206[id])
+  ITEMS[id].desc=WAR_ITEM_LORE_206[id]+" Offrilo all'altare del villaggio: +"+ITEMS[id].punti+" punti guerra.";
+}
+warToolsHtml114=function(){
+ const type=G.factionType, altar=altarName206(type);
+ const warItems=WAR_ITEM_IDS.filter(id=>G.inv[id]>0);
+ const rows=warItems.length?warItems.map(function(id){
+  const it=getItem(id);
+  return '<div class="altar206-row"><img class="altar206-icon" src="ui206/'+id+'.png" alt="'+esc(it.nome)+'">'+
+   '<div class="altar206-copy"><b>'+esc(it.nome)+' ×'+G.inv[id]+'</b>'+
+   '<span>'+esc(WAR_ITEM_LORE_206[id]||it.desc)+'</span>'+
+   '<button class="btn-green altar206-offer" onclick="deliverWarItem(\''+id+'\')">🔥 Offri all\'Altare (+'+it.punti+' pt)</button></div></div>';
+ }).join(""):
+  '<div class="altar206-empty">Nessuna offerta da deporre per ora.<br>Esplora Asteria: gli Strumenti di Guerra sono rari e possono cadere da battaglie, eventi e dungeon.</div>';
+ return '<section class="card altar206"><div class="altar206-head">'+
+  '<div class="altar206-flame" aria-hidden="true">🕯️</div>'+
+  '<h3>'+esc(altar)+'</h3>'+
+  '<p>Qui i guerrieri della fazione '+esc(type)+' depongono gli <b>Strumenti di Guerra</b>: '+
+  'reliquie rare sparse per tutta Asteria e tramandate dagli antichi guerrieri. '+
+  'Ogni offerta rafforza la fazione e accende la sua fiamma nella guerra.</p></div>'+rows+'</section>';
 };
 
 // ---------- AVVIO ----------
