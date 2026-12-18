@@ -1,0 +1,10 @@
+services:
+  guerra-online:
+    build: .
+    ports: ["8787:8787"]
+    environment:
+      ADMIN_KEY: ${ADMIN_KEY:-}
+    volumes: ["guerra-data:/data"]
+    restart: unless-stopped
+volumes:
+  guerra-data:

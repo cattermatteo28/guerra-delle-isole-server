@@ -26,7 +26,7 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "2.12";
+const VERSION = "2.23";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
@@ -910,15 +910,8 @@ function simulateNpcDay(war){
   const day = war.day;
   const t = totals(war);
   const gains = [];
-  // v1.41 NPC competitivi (stessa curva del client): top NPC
-  // ~95-100 pt/giorno a inizio guerra. Catch-up naturale se un
-  // giocatore umano viaggia molto piu' veloce del miglior NPC.
-  const topNpc = Math.max.apply(null, war.slots
-    .filter(x => x.kind !== "player").map(x => x.points || 0).concat([0]));
-  const topHuman = Math.max.apply(null, war.slots
-    .filter(x => x.kind === "player").map(x => x.points || 0).concat([0]));
-  const paceGap = topHuman / Math.max(1, day) - topNpc / Math.max(1, day);
-  const catchUp = clamp((paceGap - 8) * 0.3, 0, 14);
+  // v2.21 NPC competitivi per skill/forma, niente catch-up
+  // legato al ritmo del giocatore (niente rubberband).
   for(const s of war.slots){
     if(s.kind === "player") continue;
     const al = allianceOf(war, s.faction);
@@ -928,14 +921,18 @@ function simulateNpcDay(war){
     s.form = clamp((s.form || 0) * 0.6 +
       (Math.random() + Math.random() - 1) * 4.8, -6, 6);
     const skill = s.skill || 1;
-    let gain = (48 + day * 2.5) * Math.pow(skill, 1.25) +
-      (Math.random() + Math.random() - 1) * 14 + s.form +
-      catchUp * Math.min(1.2, skill) +
+    let gain = (54 + day * 2.0) * Math.pow(skill, 1.25) +
+      (Math.random() + Math.random() + Math.random() - 1.5) * 14 + s.form +
       clamp(diff / 900, -4, 7);
     gain *= 1 + momentum145(war, al).npcPct; // v1.45 rimonta/dominio
     if(s.leader) gain *= 0.5;
     if(Math.random() < 0.02 + (skill > 1.2 ? 0.05 : 0))
       gain += 25 + Math.random() * 35;
+    // v2.19 dungeon doppi anche per NPC; v2.21 skill factor.
+    const skillFactor = s.leader ? 1.02 :
+      skill >= 1.25 ? 1.10 : skill >= 1.15 ? 1.07 :
+      skill >= 1.05 ? 1.04 : skill >= 0.95 ? 1.02 : 1.0;
+    gain *= 1.25 * skillFactor;
     const g = Math.max(0, Math.round(gain));
     s.points += g;
     gains.push({ slotId: s.id, name: s.name, faction: s.faction, gain: g });
@@ -1305,7 +1302,7 @@ function handleWeb163(req, res, url){
       "application/manifest+json; charset=utf-8");
     return true;
   }
-  const ui192 = url.pathname.match(/^\/(ui178|ui187|ui188|ui191|ui203|ui204|ui206|ui208)\/([a-z0-9-]+\.(?:webp|png))$/);
+  const ui192 = url.pathname.match(/^\/(ui178|ui180|ui187|ui188|ui191|ui203|ui204|ui206|ui208|ui215|ui217|ui218)\/([a-z0-9-]+\.(?:webp|png))$/);
   if(ui192){
     try {
       const asset192 = fs163.readFileSync(

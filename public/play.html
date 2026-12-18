@@ -10776,18 +10776,23 @@ generateDungeon = function(day){
   const sizes = nFloors===1 ? [13+Math.min(2,Math.floor((day-1)/3)), 10+Math.min(1,Math.floor((day-1)/5))]
     : nFloors===2 ? [12+Math.min(2,Math.floor((day-6)/8)), 9+Math.min(1,Math.floor((day-6)/10))]
     : [11+Math.min(2,Math.floor((day-13)/9)), 9+Math.min(1,Math.floor((day-13)/12))];
-  const W = sizes[0] + 3; // v1.61: dungeon ancora piu' grandi (+15% area circa vs v1.60)
-  const H = sizes[1] + ((nFloors > 1 && day >= 13) ? 1 : 0);
+  // v2.19 privata: area per piano circa doppia rispetto a v2.18.
+  // Lati x1.42: 16-18x10-11 -> circa 23-26x14-16 a un piano.
+  const W = Math.round((sizes[0] + 3) * 1.42);
+  const H = Math.round((sizes[1] +
+    ((nFloors > 1 && day >= 13) ? 1 : 0)) * 1.42);
   const floors = [];
   const entries = [{x:1,y:1}];
   for(let f=1;f<nFloors;f++)
     entries.push({x:1+Math.floor(rng()*(W-2)), y:1+Math.floor(rng()*(H-2))});
-  const hasFountain = rng()<0.55;
+  const hasFountain = rng()<0.80;
   const fountainFloor = hasFountain ? Math.floor(rng()*nFloors) : -1;
   // Contenuti totali simili/leggermente superiori a v1.11, distribuiti
-  let trainersLeft = Math.max(1, (2+Math.floor((day-1)/10)) - 1); // statici ridotti: ci sono i vaganti
-  let chestsLeft = (4+Math.floor(day/10)) + (nFloors-1) + (day>=21?1:0); // v1.61 +1 proporzionale
-  let eventsLeft = 5 + (nFloors-1) + (day>=13?1:0); // v1.61 +1 proporzionale
+  // v2.19: densita' mantenuta nell'area doppia.
+  let trainersLeft = Math.max(2, ((2+Math.floor((day-1)/10)) - 1) * 2);
+  let chestsLeft = ((4+Math.floor(day/10)) + (nFloors-1) +
+    (day>=21?1:0)) * 2;
+  let eventsLeft = (5 + (nFloors-1) + (day>=13?1:0)) * 2;
   const merchantFloor = Math.floor(rng()*nFloors);
   const campFloor = Math.floor(rng()*nFloors);
   for(let f=0; f<nFloors; f++){
@@ -11017,7 +11022,7 @@ function isAllyType112(tipo){
 }
 function placeNpcs112(d, rng){
   const count = Math.min((G.simPlayers||[]).length,
-    G.day<6?2 : G.day<16?3 : 4);
+    G.day<6?4 : G.day<16?6 : 8); // v2.19: vaganti proporzionati
   const pool = shuffle((G.simPlayers||[]).slice());
   const allies = pool.filter(p=>isAllyType112(p.tipo));
   const enemies = pool.filter(p=>!isAllyType112(p.tipo));
@@ -12301,7 +12306,7 @@ makeMerchantStock = function(day, rng){
     return arr.splice(Math.floor(r() * arr.length), 1)[0];
   };
   const base = pools.base.slice(), exclusive = pools.exclusive.slice();
-  const total = 3 + Math.floor(r() * 3); // 3-5 pezzi in tutto
+  const total = 6 + Math.floor(r() * 4); // v2.19: 6-9 pezzi
   const chosen = [];
   // Spesso (65%) un pezzo esclusivo, se la giornata lo permette
   if(exclusive.length && r() < 0.65){
@@ -12328,7 +12333,7 @@ makeMerchantStock = function(day, rng){
   return chosen.map(function(c){
     const it = getItem(c.id);
     const markup = Math.round((1.6 + r() * 0.6) * 100) / 100; // +60% .. +120%
-    return {id:c.id, qty:c.exclusive ? 1 : 1 + Math.floor(r() * 3),
+    return {id:c.id, qty:c.exclusive ? 1 : 2 + Math.floor(r() * 4),
       prezzo:Math.max(10, Math.round(it.prezzo * markup / 10) * 10),
       markup:markup, exclusive:!!c.exclusive, v113:true};
   });
@@ -15715,13 +15720,13 @@ generateDungeon = function(day){
     for(let y=0;y<fl.H;y++) for(let x=0;x<fl.W;x++)
       if(fl.grid[y][x].t === "camp") allyCamp = {floor:f,x:x,y:y,used:false};
   }
-  if(allyCamp && rng() < 0.28){
+  if(allyCamp && rng() < 0.08){
     d.floors[allyCamp.floor].grid[allyCamp.y][allyCamp.x].t = "floor";
     allyCamp = null;
   }
   d.camps120.ally = allyCamp;
   // Accampamento nemico: più frequente a guerra avanzata
-  const enemyChance = day < 6 ? 0.45 : day < 16 ? 0.65 : 0.8;
+  const enemyChance = day < 6 ? 0.72 : day < 16 ? 0.88 : 0.96; // v2.19
   if(rng() < enemyChance){
     const f = Math.floor(rng()*d.floors.length);
     const fl = d.floors[f];
@@ -16138,7 +16143,7 @@ generateDungeon = function(day){
   ensureCamps120(d);
   if(d.camps120.ally){
     const rng = mulberry32(dungeonSeed(day) ^ 0x121121);
-    if(rng() < 0.17){
+    if(rng() < 0.05){
       const a = d.camps120.ally;
       const cell = d.floors[a.floor].grid[a.y][a.x];
       if(cell.t === "camp") cell.t = "floor";
@@ -20680,8 +20685,8 @@ function viewOnline140(){
     '<input id="onl140-name" style="width:100%;padding:10px" ' +
     'value="Guerra di Asteria">' +
     '<label class="small">Timer dungeon</label>' +
-    sel("onl140-dungeon-min", [[5, "5 minuti"], [10, "10 minuti"],
-      [15, "15 minuti"]], 10) +
+    sel("onl140-dungeon-min", [[5, "8 minuti (dungeon grandi)"], [10, "15 minuti (dungeon grandi)"],
+      [15, "23 minuti (dungeon grandi)"]], 10) +
     '<label class="small">Scadenza giornata</label>' +
     sel("onl140-day-deadline", [[2, "2 ore"], [6, "6 ore"],
       [12, "12 ore"], [24, "24 ore"]], 24) +
@@ -22037,16 +22042,16 @@ function viewOnlineHub140(){
     html += '<p><b>Codice invito:</b> <span style="font-size:22px">' +
       esc(cfg.invite) + "</span></p>";
   html += "<p><b>Timer dungeon:</b> " +
-    (s.dungeonMinutes || 10) + " min · <b>Scadenza giornata:</b> " +
+    effectiveDungeonMinutes219(s.dungeonMinutes || 10) + " min · <b>Scadenza giornata:</b> " +
     (s.dayDeadlineHours || 24) + " h" +
     (pend ? "<br><span class=\"small mut\">Dalla prossima giornata: " +
-      pend.dungeonMinutes + " min / " + pend.dayDeadlineHours +
+      effectiveDungeonMinutes219(pend.dungeonMinutes) + " min / " + pend.dayDeadlineHours +
       " h</span>" : "") + "</p>";
   if(isCreator)
     html += "<h3>⚙️ Impostazioni (creatore)</h3>" +
       '<label class="small">Timer dungeon</label>' +
-      sel("hub140-dungeon-min", [[5, "5 minuti"], [10, "10 minuti"],
-        [15, "15 minuti"]], s.dungeonMinutes || 10) +
+      sel("hub140-dungeon-min", [[5, "8 minuti (dungeon grandi)"], [10, "15 minuti (dungeon grandi)"],
+        [15, "23 minuti (dungeon grandi)"]], s.dungeonMinutes || 10) +
       '<label class="small">Scadenza giornata</label>' +
       sel("hub140-day-deadline", [[2, "2 ore"], [6, "6 ore"],
         [12, "12 ore"], [24, "24 ore"]], s.dayDeadlineHours || 24) +
@@ -22215,7 +22220,7 @@ warSimStep131 = function(state, rng, playerGain){
     const al = allyOf(p.tipo);
     const skill = p.skill112 || 1;
     p.form131 = clamp((p.form131 || 0) * 0.6 + gauss() * 2.4, -6, 6);
-    let gain = (48 + day * 2.5) * Math.pow(skill, 1.25) +
+    let gain = (54 + day * 2.0) * Math.pow(skill, 1.25) +
       gauss() * 7 + p.form131 + catchUp * Math.min(1.2, skill);
     const diff = al === myAl ? (foeScore - myScore)
                              : (myScore - foeScore);
@@ -27319,7 +27324,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "2.12";
+const APP_VERSION_155 = "2.23";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -28244,7 +28249,7 @@ const PATCH_V159_DONE = true;
 // Pokemon tipo Alpha potenziato con nome epico, aggirabile.
 // =====================================================================
 const PATCH_V160 = true;
-const COLOSSO_CHANCE_160 = 0.20;
+const COLOSSO_CHANCE_160 = 0.36; // v2.19 dungeon doppi
 const COLOSSO_NAMES160 = []; // v1.95: nessun nome proprio
 
 // --- Colosso: generazione 20%, esattamente uno o nessuno ---
@@ -28331,7 +28336,7 @@ dialogue153 = function(id){
   showModal('<div class="center"><div style="font-size:52px">👹</div>' +
     "<h2>Colosso " + esc(id.name) + "</h2>" +
     "<p><b>Nessuna fazione, nessuna alleanza.</b> Un super Pokémon " +
-    "raro (20% dei dungeon), tipo Alpha potenziato.</p>" +
+    "raro nei dungeon grandi, tipo Alpha potenziato.</p>" +
     "<p><i>" + esc(id.dialogue) + "</i></p>" +
     '<p class="small">Avvistato: <b>α ' + esc(SPECIES[m.sp].nome) +
     " Lv." + m.level + "</b> · PS e statistiche da Colosso.<br>" +
@@ -28864,7 +28869,7 @@ function publicWarRow164(w){
     '<span class="small">Creatore: <b>' + esc(w.creator || "?") +
     "</b> · Giocatori reali: <b>" + (w.humanCount || 0) + "/" +
     (w.maxHumans || 72) + "</b><br>" + state +
-    " · Timer dungeon: " + (w.dungeonMinutes || 10) + " min" +
+    " · Timer dungeon: " + effectiveDungeonMinutes219(w.dungeonMinutes || 10) + " min" +
     " · Scadenza giornata: " + deadlineLabel164(w.dayDeadlineHours) +
     (w.dayEndsAt && w.status === "open"
       ? " (tra " + fmtClock140(w.dayEndsAt - Date.now()) + ")" : "") +
@@ -31885,7 +31890,7 @@ const MANUAL176 = [
   "<li>La fonte curativa <b>non è garantita</b> (circa metà dei dungeon). Accampamenti alleati danno supporto, quelli nemici rischio e bottino. Gli eventi casuali non hanno un'opzione gratis per ignorarli: ogni scelta ha costi e rischi mostrati.</li>" +
   "<li>Allenatori statici: se entri nella loro linea di vista (2 caselle) la <b>sfida è obbligatoria</b>, la squadra avversaria è segreta e vedi lo stemma della sua alleanza. Anche i rivali vaganti nemici sfidano obbligatoriamente; gli alleati sono una scelta.</li>" +
   "<li>Il <b>Colosso</b> è un super-Pokémon senza fazione, tipo Alfa potenziato, presente in circa il 20% dei dungeon: al contatto la sfida è obbligatoria (niente aggiramento, ritirata, fuga o resa), ma è ricco se sconfitto.</li>" +
-  "<li>Online il dungeon è condiviso (stessa mappa del giorno) in stanze parallele da massimo <b>4 giocatori reali</b>, nebbia personale, timer dungeon scelto dal creatore.</li>"},
+  "<li>I dungeon hanno area circa doppia rispetto alle versioni precedenti, con erba, allenatori, eventi e scrigni proporzionati. Online il dungeon è condiviso (stessa mappa del giorno) in stanze parallele da massimo <b>4 giocatori reali</b>, nebbia personale, timer dungeon scelto dal creatore e allungato per le mappe grandi.</li>"},
  {id:"battaglie", icon:"💥", title:"Battaglie: regole canoniche", body:
   "<li>Turni canonici: priorità, Velocità e Distortozona decidono l'ordine; <b>cambiare Pokémon o usare uno strumento consuma l'azione</b> del turno. Le mosse vietate in quel momento sono grigie con il motivo; se nessuna mossa è selezionabile parte Scontro.</li>" +
   "<li>938 mosse con descrizione dell'effetto, potenza e precisione ovunque; tipi, stati, meteo e terreni separati e canonici, abilità, strumenti tenuti e Megaevoluzioni funzionano come nei giochi originali (semplificazioni dichiarate nelle descrizioni).</li>" +
@@ -37506,6 +37511,1754 @@ showMonDetail = function(u){
   'onclick="closeModal()">← Indietro</button>';
  el.scrollTop = 0;
 };
+
+
+// PATCH_V213_PRIVATE — Mentina con anteprima statistiche e conferma.
+// Solo APK privato: server/web pubblicati non toccati. Ogni natura mostra
+// statistica che aumenta/cala (o neutra), valori reali del Pokémon scelto
+// prima/dopo; la Mentina viene consumata solo dopo conferma esplicita.
+const PATCH_V213_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v213-private";
+ st.textContent=[
+  ".ment213-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}",
+  ".ment213-card{width:100%;min-height:92px;padding:11px 10px;text-align:left;border-radius:15px;background:linear-gradient(180deg,#354a7d,#2a3c68);border:1px solid rgba(255,255,255,.28);color:#fff}",
+  ".ment213-card b{display:block;font-size:19px;margin-bottom:6px}",
+  ".ment213-card span{display:block;font-size:14px;line-height:1.45;font-weight:750}",
+  ".ment213-up{color:#86efac}.ment213-down{color:#fca5a5}.ment213-neutral{color:#dbeafe}",
+  ".ment213-current{outline:3px solid #facc15;background:linear-gradient(180deg,#4a5d92,#344b7c)}",
+  ".ment213-badge{display:inline-block!important;margin-left:6px;padding:2px 7px;border-radius:999px;background:#facc15;color:#422006!important;font-size:11px!important;vertical-align:2px}",
+  ".ment213-stats{display:grid;gap:7px;margin:14px 0}",
+  ".ment213-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.09);font-size:16px}",
+  ".ment213-row b{text-align:right;min-width:76px}.ment213-arrow{font-size:21px;min-width:28px;text-align:center}",
+  ".ment213-confirm{width:100%;padding:16px;font-size:17px;font-weight:950}",
+  "@media(max-width:380px){.ment213-grid{gap:7px}.ment213-card{min-height:88px;padding:10px 8px}.ment213-card b{font-size:17px}.ment213-card span{font-size:13px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+const MENT213_STATS=[
+ ["PS","❤️"],["Attacco","⚔️"],["Difesa","🛡️"],
+ ["Att. Sp.","✨"],["Dif. Sp.","🔮"],["Velocità","💨"]];
+function ment213Stats(mon,nature){
+ const old=mon.mintNature;
+ mon.mintNature=nature;
+ try{return statsOf(mon);}finally{mon.mintNature=old;}
+}
+function ment213Effect(mon,nature){
+ const n=natureByName(nature), cur=statsOf(mon),
+  next=ment213Stats(mon,nature);
+ if(!n[1]&&!n[2])return '<span class="ment213-neutral">➖ Neutra</span>'+
+  '<span>Nessuna statistica cambia</span>';
+ return '<span class="ment213-up">▲ '+MENT213_STATS[n[1]][1]+' '+
+  MENT213_STATS[n[1]][0]+' '+cur[n[1]]+' → '+next[n[1]]+'</span>'+
+  '<span class="ment213-down">▼ '+MENT213_STATS[n[2]][1]+' '+
+  MENT213_STATS[n[2]][0]+' '+cur[n[2]]+' → '+next[n[2]]+'</span>';
+}
+function ment213List(u){
+ const mon=findMon(u); if(!mon||!G.inv.mentina)return;
+ const current=mon.mintNature||mon.nature;
+ const cards=NATURES.map(n=>{
+  const isCur=n[0]===current;
+  return '<button class="ment213-card'+(isCur?' ment213-current':'')+
+   '" onclick="ment213Preview(\''+u+'\',\''+n[0]+'\')"><b>'+n[0]+
+   (isCur?'<span class="ment213-badge">ATTUALE</span>':'')+'</b>'+
+   ment213Effect(mon,n[0])+'</button>';
+ }).join("");
+ showModal('<h2>🌱 Mentina</h2><p>Scegli l’effetto natura per <b>'+
+  esc(monName(mon))+' Lv.'+mon.level+'</b>.<br>Natura: <b>'+mon.nature+
+  '</b> · Effetto attuale: <b>'+current+'</b></p>'+
+  '<p class="small mut">▲ aumenta del 10% · ▼ cala del 10%. '+
+  'Tocca una natura per vedere tutte le statistiche prima di consumare la Mentina.</p>'+
+  '<div class="ment213-grid">'+cards+'</div>'+
+  '<button class="btn-ghost" style="width:100%;padding:14px" '+
+  'onclick="closeModal()">Annulla</button>');
+ const el=document.getElementById("modal"); if(el)el.scrollTop=0;
+}
+function ment213Preview(u,nature){
+ const mon=findMon(u); if(!mon||!G.inv.mentina)return;
+ const current=mon.mintNature||mon.nature, cur=statsOf(mon),
+  next=ment213Stats(mon,nature), n=natureByName(nature);
+ const rows=MENT213_STATS.map((st,i)=>{
+  const arrow=next[i]>cur[i]?'<span class="ment213-arrow ment213-up">▲</span>':
+   next[i]<cur[i]?'<span class="ment213-arrow ment213-down">▼</span>':
+   '<span class="ment213-arrow ment213-neutral">➖</span>';
+  return '<div class="ment213-row"><span>'+st[1]+' '+st[0]+'</span>'+arrow+
+   '<b>'+cur[i]+' → '+next[i]+'</b></div>';
+ }).join("");
+ const summary=(!n[1]&&!n[2])
+  ? '<p class="ment213-neutral"><b>➖ Natura neutra:</b> nessuna statistica aumenta o cala.</p>'
+  : '<p><span class="ment213-up"><b>▲ Aumenta:</b> '+MENT213_STATS[n[1]][0]+
+    ' '+cur[n[1]]+' → '+next[n[1]]+'</span><br>'+
+    '<span class="ment213-down"><b>▼ Cala:</b> '+MENT213_STATS[n[2]][0]+
+    ' '+cur[n[2]]+' → '+next[n[2]]+'</span></p>';
+ const same=nature===current;
+ showModal('<h2>🌱 Anteprima Mentina</h2><p><b>'+esc(monName(mon))+
+  ' Lv.'+mon.level+'</b><br>Effetto: <b>'+current+' → '+nature+'</b>'+
+  '<br><span class="small mut">La natura resta '+mon.nature+
+  '; cambia solo il suo effetto sulle statistiche.</span></p>'+summary+
+  '<div class="ment213-stats">'+rows+'</div>'+
+  (same?'<p><b>È già l’effetto attuale:</b> la Mentina non verrà consumata.</p>':
+   '<button class="btn-acc ment213-confirm" onclick="ment213Confirm(\''+u+
+   '\',\''+nature+'\')">✅ Conferma e usa la Mentina</button>')+
+  '<button class="btn-ghost" style="width:100%;padding:14px;margin-top:8px" '+
+  'onclick="ment213List(\''+u+'\')">← Torna alle nature</button>'+
+  '<button class="btn-ghost" style="width:100%;padding:14px;margin-top:8px" '+
+  'onclick="closeModal()">Annulla senza consumarla</button>');
+ const el=document.getElementById("modal"); if(el)el.scrollTop=0;
+}
+function ment213Confirm(u,nature){
+ const mon=findMon(u); if(!mon||!G.inv.mentina)return;
+ if(nature===(mon.mintNature||mon.nature)){ment213Preview(u,nature);return;}
+ applyMentina(u,nature);
+}
+const _useItemOn213=useItemOn;
+useItemOn=function(itemId,u){
+ if(itemId==="mentina"){ment213List(u);return;}
+ return _useItemOn213(itemId,u);
+};
+
+
+
+// PATCH_V214_PRIVATE — Pulsante "Risveglia server".
+// Solo APK privato: server/web pubblicati non toccati.
+// Il server gratuito Render va in spin-down dopo inattività: la prima
+// richiesta può dare HTTP 502 o metterci ~1 minuto. Il pulsante invia
+// ping ripetuti a /health (è la richiesta stessa a svegliare Render),
+// con conto alla rovescia, stato pronto/errore e annullamento. A server
+// sveglio, nella schermata online la lista pubbliche si ricarica da sola.
+// Onestà: se l'istanza è bloccata (come il 18/12, servì un deploy
+// manuale), il ping da solo può non bastare: l'errore finale lo dice.
+const PATCH_V214_PRIVATE = true;
+let wake214 = { status:"idle", attempt:0, attempts:0, startedAt:0,
+  lastError:"", version:"", wars:null, checkedAt:0 };
+let wake214Timer = null, wake214Cancel = false;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v214-private";
+ st.textContent=[
+  ".wake214-card{border:2px solid #facc15}",
+  ".wake214-btn{width:100%;padding:16px;font-size:18px;font-weight:950;border-radius:16px}",
+  ".wake214-status{font-size:16px;line-height:1.5;margin:8px 0}",
+  ".wake214-bar{height:12px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden;margin:8px 0}",
+  ".wake214-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#facc15);transition:width .3s}",
+  ".wake214-ready{color:#86efac}.wake214-error{color:#fca5a5}.wake214-waking{color:#fde68a}",
+  ".title203-wake214{background:linear-gradient(180deg,#854d0e,#422006);border-color:#facc15}",
+  ".title203-wake214 .title203-ico{font-size:24px}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+function wakeTiming214(){
+ const w=(typeof window!=="undefined")?window:{};
+ return {
+  attempts:Number(w.__214_WAKE_ATTEMPTS||15),
+  timeout:Number(w.__214_WAKE_TIMEOUT||7000),
+  delay:Number(w.__214_WAKE_DELAY||2500),
+  budget:Number(w.__214_WAKE_BUDGET||90000)
+ };
+}
+function wakeElapsed214(){
+ return wake214.startedAt?Math.max(0,Date.now()-wake214.startedAt):0;
+}
+function wakeStatusText214(){
+ const t=wakeTiming214(), el=Math.floor(wakeElapsed214()/1000),
+  left=Math.max(0,Math.ceil((t.budget-wakeElapsed214())/1000));
+ if(wake214.status==="waking")
+  return "⏳ Sto svegliando il server… tentativo "+wake214.attempt+"/"+
+   wake214.attempts+" · trascorsi "+el+"s · ancora fino a ~"+left+"s"+
+   (wake214.lastError?"<br><span class=\"small mut\">Ultima risposta: "+
+    esc(wake214.lastError)+" (normale mentre si sveglia)</span>":"");
+ if(wake214.status==="ready")
+  return "✅ <b>Server pronto!</b>"+
+   (wake214.version?" Versione "+esc(wake214.version):"")+
+   (wake214.wars!=null?" · "+wake214.wars+" guerre salvate":"")+
+   "<br><span class=\"small mut\">Ora puoi creare o entrare in una guerra.</span>";
+ if(wake214.status==="error")
+  return "📡 <b>Server non risvegliato</b>"+
+   (wake214.lastError?" ("+esc(wake214.lastError)+")":"")+
+   ".<br><span class=\"small mut\">Controlla la connessione e riprova: "+
+   "a volte servono due giri. Se resta giù a lungo, il server potrebbe "+
+   "essere bloccato e va riavviato a mano dall'amministratore.</span>";
+ return "💤 Il server gratuito si addormenta quando nessuno gioca: "+
+  "se l'online dà errore HTTP 502, sveglialo da qui prima di entrare. "+
+  "Può metterci circa un minuto.";
+}
+function wakeProgress214(){
+ if(wake214.status==="ready")return 100;
+ if(wake214.status!=="waking")return 0;
+ const t=wakeTiming214();
+ return Math.min(97,Math.round(wakeElapsed214()/t.budget*100));
+}
+function wakeCard214(){
+ const waking=wake214.status==="waking";
+ return '<div class="card wake214-card"><h3>☀️ Stato server</h3>'+
+  '<p class="wake214-status wake214-'+wake214.status+
+  '" data-wake214-status>'+wakeStatusText214()+'</p>'+
+  (waking?'<div class="wake214-bar"><div class="wake214-fill" '+
+   'data-wake214-fill style="width:'+wakeProgress214()+'%"></div></div>':"")+
+  (waking
+   ? '<button class="btn-ghost wake214-btn" '+
+     'onclick="cancelWake214()">✋ Annulla risveglio</button>'
+   : '<button class="btn-acc wake214-btn" onclick="wakeServer214()">'+
+     (wake214.status==="ready"?"☀️ Server sveglio — ricontrolla"
+      :"☀️ Risveglia server")+'</button>')+
+  '</div>';
+}
+function paintWake214(){
+ // Aggiorna solo i nodi stato: niente render() completo, così nickname,
+ // PIN e codice invito già scritti nel modulo non vengono cancellati.
+ try{
+  if(typeof document==="undefined"||!document.querySelectorAll)return;
+  document.querySelectorAll("[data-wake214-status]").forEach(el=>{
+   el.innerHTML=wakeStatusText214();
+   el.className="wake214-status wake214-"+wake214.status;});
+  document.querySelectorAll("[data-wake214-fill]").forEach(el=>{
+   el.style.width=wakeProgress214()+"%";});
+  document.querySelectorAll("[data-wake214-title]").forEach(el=>{
+   el.textContent=wake214.status==="waking"
+    ? "Risveglio in corso… "+Math.floor(wakeElapsed214()/1000)+"s"
+    : wake214.status==="ready" ? "Server pronto ✅"
+    : wake214.status==="error" ? "Non risvegliato: riprova"
+    : "Se l'online dà HTTP 502, sveglialo da qui";});
+ }catch(e){}
+}
+function stopWakeTimer214(){
+ if(wake214Timer){clearInterval(wake214Timer);wake214Timer=null;}
+}
+function cancelWake214(){
+ wake214Cancel=true; stopWakeTimer214();
+ if(wake214.status==="waking"){
+  wake214.status="idle"; wake214.lastError="";
+  toast("☀️ Risveglio annullato.");
+ }
+ if(typeof screen!=="undefined"&&(screen==="online140"||screen==="titolo"))
+  render();
+}
+async function wakeServer214(){
+ if(wake214.status==="waking")return false;
+ const t=wakeTiming214();
+ wake214Cancel=false;
+ wake214={status:"waking",attempt:0,attempts:t.attempts,
+  startedAt:Date.now(),lastError:"",version:"",wars:null,checkedAt:0};
+ if(typeof screen!=="undefined"&&(screen==="online140"||screen==="titolo"))
+  render();
+ stopWakeTimer214();
+ wake214Timer=setInterval(paintWake214,250);
+ const url=ensureServerUrl154();
+ for(let attempt=1;attempt<=t.attempts;attempt++){
+  if(wake214Cancel){stopWakeTimer214();return false;}
+  wake214.attempt=attempt; paintWake214();
+  try{
+   const out=await fetch212(url,"/health?wake="+Date.now(),undefined,t.timeout);
+   if(!out||out.ok!==true)throw new Error("risposta non valida");
+   if(wake214Cancel){stopWakeTimer214();return false;}
+   wake214.status="ready"; wake214.version=out.version||"";
+   wake214.wars=(out.wars!=null?out.wars:null);
+   wake214.checkedAt=Date.now(); wake214.lastError="";
+   stopWakeTimer214();
+   toast("✅ Server pronto! Ora puoi giocare online.");
+   if(typeof screen!=="undefined"&&screen==="online140"){
+    render();
+    // Lista pubbliche subito aggiornata: niente secondo tocco.
+    if(typeof refreshPublic164==="function")refreshPublic164(false);
+   }else if(typeof screen!=="undefined"&&screen==="titolo")render();
+   return true;
+  }catch(e){
+   wake214.lastError=(e&&e.message)?e.message:String(e);
+   paintWake214();
+   if(attempt<t.attempts&&!wake214Cancel)
+    await new Promise(r=>setTimeout(r,t.delay));
+  }
+ }
+ stopWakeTimer214();
+ if(wake214Cancel)return false;
+ wake214.status="error";
+ toast("📡 Server non risvegliato ("+wake214.lastError+"): riprova tra poco.");
+ if(typeof screen!=="undefined"&&(screen==="online140"||screen==="titolo"))
+  render();
+ return false;
+}
+// --- Schermata online: card Stato server in cima ---
+const _viewOnline140_214=viewOnline140;
+viewOnline140=function(){return wakeCard214()+_viewOnline140_214();};
+// --- Titolo: pulsante Risveglia server coerente con gli altri ---
+const _viewTitle214=viewTitle;
+viewTitle=function(){
+ const html=_viewTitle214();
+ const btn='<button class="title203-btn title203-wake214" '+
+  'onclick="wakeServer214()">'+
+  '<span class="title203-ico" aria-hidden="true">☀️</span>'+
+  '<span class="title203-copy"><b>Risveglia server</b>'+
+  '<span data-wake214-title>'+
+  (wake214.status==="ready"?"Server pronto ✅"
+   :wake214.status==="waking"?"Risveglio in corso…"
+   :wake214.status==="error"?"Non risvegliato: riprova"
+   :"Se l'online dà HTTP 502, sveglialo da qui")+
+  '</span></span></button>';
+ return html.replace('</div><footer class="title203-foot">',
+  btn+'</div><footer class="title203-foot">');
+};
+// --- Gestione 502 sulla lista pubbliche: messaggio chiaro, non grezzo ---
+const _refreshPublic164_214=refreshPublic164;
+refreshPublic164=async function(manual){
+ const out=await _refreshPublic164_214(false);
+ if(publicError164){
+  if(/HTTP 50[234]|Failed to fetch|NetworkError|abort/i.test(publicError164))
+   publicError164="server addormentato o non raggiungibile ("+
+    publicError164+"). Premi «☀️ Risveglia server» qui sopra, aspetta "+
+    "«Server pronto» e la lista si ricarica da sola";
+  if(manual)toast("🌍 Lista pubbliche non caricata: premi «Risveglia server».");
+  if(typeof screen!=="undefined"&&screen==="online140")render();
+ }
+ return out;
+};
+
+
+
+// PATCH_V215_PRIVATE — Schermata iniziale come mockup approvato.
+// Solo APK privato: server/web pubblicati non toccati. Hero ui215 ripulito
+// dai Pokémon fake; pulsanti compatti con icone del mockup, testo a sinistra,
+// chevron, dati reali degli slot e Risveglia server secondario a pillola.
+const PATCH_V215_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v215-private";
+ st.textContent=[
+  "body.title203{background:#020b24!important}",
+  "body.title203 #app{max-width:430px}",
+  ".title215{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow:hidden;color:#fff;background:radial-gradient(circle at 18% 8%,rgba(59,130,246,.28),transparent 34%),radial-gradient(circle at 88% 22%,rgba(124,58,237,.22),transparent 36%),linear-gradient(180deg,#041638 0,#03102e 55%,#01071d 100%)}",
+  ".title215:before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.75;background-image:radial-gradient(circle,#fff 0 1px,transparent 1.5px),radial-gradient(circle,#bfdbfe 0 1px,transparent 1.5px);background-size:83px 71px,127px 109px;background-position:9px 17px,43px 61px}",
+  ".title215-hero{position:relative;z-index:1;flex:none;line-height:0}",
+  ".title215-hero img{display:block;width:100%;height:auto;max-height:54dvh;object-fit:cover;object-position:center top}",
+  ".title215-panel{position:relative;z-index:2;padding:2px 24px 0;display:flex;flex-direction:column;gap:13px}",
+  ".title215-btn{width:100%;min-height:72px;display:grid;grid-template-columns:64px minmax(0,1fr) 24px;align-items:center;column-gap:15px;text-align:left;border-radius:18px;padding:7px 16px 7px 9px;color:#fff;border:1px solid rgba(191,219,254,.55);box-shadow:inset 0 1px rgba(255,255,255,.38),inset 0 -12px 24px rgba(0,0,0,.14),0 10px 24px rgba(0,0,0,.34)}",
+  ".title215-btn:active{transform:translateY(1px);filter:brightness(1.06)}",
+  ".title215-btn:disabled{opacity:.58;filter:saturate(.55)}",
+  ".title215-continue{background:linear-gradient(180deg,#ffe45c 0,#ffc400 58%,#f5a400 100%);color:#07142f;border-color:#ffec8a}",
+  ".title215-online{background:linear-gradient(180deg,#2491ff 0,#0873e8 58%,#075fc4 100%);border-color:#7cc4ff}",
+  ".title215-newoff{background:linear-gradient(180deg,#122a52 0,#0a1d3e 100%);border-color:rgba(147,197,253,.42)}",
+  ".title215-newon{background:linear-gradient(180deg,#173f9e 0,#102d78 58%,#0a1f5c 100%);border-color:rgba(147,197,253,.58)}",
+  ".title215-ico{width:64px;height:58px;display:block;object-fit:contain;filter:drop-shadow(0 4px 7px rgba(0,0,0,.28))}",
+  ".title215-copy{min-width:0}.title215-copy b{display:block;font-size:clamp(18px,5.1vw,22px);font-weight:950;line-height:1.08;letter-spacing:.1px;text-transform:uppercase;white-space:nowrap;text-shadow:0 2px 5px rgba(0,0,0,.18)}",
+  ".title215-copy span{display:block;margin-top:5px;font-size:13.5px;line-height:1.22;font-weight:650;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".title215-chev{justify-self:end;font-size:34px;font-weight:300;line-height:1;opacity:.95;text-shadow:0 2px 5px rgba(0,0,0,.25)}",
+  ".title215-wake{position:relative;z-index:2;width:min(78%,340px);min-height:54px;margin:17px auto calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:42px minmax(0,1fr) 20px;align-items:center;column-gap:9px;text-align:center;padding:6px 14px 6px 8px;border-radius:999px;color:#fff;background:linear-gradient(180deg,rgba(16,35,72,.92),rgba(5,17,43,.96));border:1px solid rgba(245,197,66,.72);box-shadow:inset 0 1px rgba(255,255,255,.16),0 8px 22px rgba(0,0,0,.36)}",
+  ".title215-wake img{width:40px;height:40px;object-fit:contain}",
+  ".title215-wake b{display:block;color:#f5c542;font-size:15px;font-weight:950;letter-spacing:.7px;text-transform:uppercase;line-height:1.1}",
+  ".title215-wake span{display:block;margin-top:2px;font-size:11.5px;line-height:1.15;color:#e5edff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".title215-wake .title215-chev{font-size:25px;color:#cbd5e1}",
+  ".title215-version{position:absolute;z-index:3;right:9px;bottom:calc(3px + env(safe-area-inset-bottom));font-size:9px;color:rgba(191,219,254,.62)}",
+  ".title215 button:focus-visible{outline:3px solid #fff;outline-offset:2px}",
+  "@media(max-height:800px){.title215-hero img{height:43dvh}.title215-panel{gap:9px}.title215-btn{min-height:62px}.title215-ico{height:50px}.title215-copy b{font-size:19px}.title215-copy span{font-size:12.5px;margin-top:3px}.title215-wake{min-height:48px;margin-top:11px}}",
+  "@media(max-height:680px){.title215-hero img{height:37dvh}.title215-panel{gap:7px}.title215-btn{min-height:55px;border-radius:15px}.title215-ico{width:54px;height:44px}.title215-btn{grid-template-columns:54px minmax(0,1fr) 20px;column-gap:11px}.title215-copy b{font-size:17px}.title215-copy span{font-size:11.5px}.title215-wake{min-height:44px;margin-top:8px}.title215-wake b{font-size:13px}.title215-wake span{font-size:10.5px}}",
+  "@media(max-width:370px){.title215-panel{padding-left:15px;padding-right:15px}.title215-btn{grid-template-columns:54px minmax(0,1fr) 20px;column-gap:10px;padding-right:11px}.title215-ico{width:54px}.title215-copy b{font-size:16.5px}.title215-copy span{font-size:11.5px}.title215-wake{width:88%}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+viewTitle=function(){
+ const off=hasSaveSlot139("offline");
+ const onl=hasSaveSlot139("online");
+ const summary=function(mode){
+  return slotSummary139(mode).replace("squadra di","Squadra di");
+ };
+ const wakeSub=wake214.status==="ready"?"Server pronto ✅"
+  :wake214.status==="waking"?"Risveglio in corso…"
+  :wake214.status==="error"?"Non risvegliato: riprova"
+  :"Se l'online dà HTTP 502, sveglialo da qui";
+ const btn=function(cls,icon,action,title,sub,disabled){
+  return '<button class="title215-btn '+cls+'" '+
+   (disabled?'disabled':action)+'>'+
+   '<img class="title215-ico" src="ui215/'+icon+'" alt="" aria-hidden="true">'+
+   '<span class="title215-copy"><b>'+title+'</b>'+
+   (sub?'<span>'+esc(sub)+'</span>':"")+'</span>'+
+   '<span class="title215-chev" aria-hidden="true">›</span></button>';
+ };
+ return '<section class="title215" aria-label="Pokémon: Guerra delle Isole">'+
+  '<div class="title215-hero"><img src="ui215/title-hero-clean.webp" '+
+   'alt="Logo ufficiale Pokémon Guerra delle Isole, stemmi Aurora e '+
+   'Crepuscolo e Arcipelago Asteria"></div>'+
+  '<div class="title215-panel">'+
+   btn("title215-continue","icon-continue.png",
+    'onclick="continueSlot139(\'offline\')"',"Continua offline",
+    off?summary("offline"):"Nessuna partita offline salvata",!off)+
+   btn("title215-online","icon-online.png",
+    'onclick="onlineEntry139()"',"Guerra online",
+    onl?summary("online"):"Nuova guerra con amici (codice invito)",false)+
+   btn("title215-newoff","icon-new-offline.png",
+    'onclick="newSlot139(\'offline\')"',"Nuova partita offline","",false)+
+   btn("title215-newon","icon-new-online.png",
+    'onclick="newOnline212()"',"Nuova partita online",
+    "Lascia la guerra attuale e creane/entrane in una nuova",false)+
+  '</div>'+
+  '<button class="title215-wake" onclick="wakeServer214()">'+
+   '<img src="ui215/icon-wake.png" alt="" aria-hidden="true">'+
+   '<span><b>Risveglia server</b><span data-wake214-title>'+
+   esc(wakeSub)+'</span></span>'+
+   '<span class="title215-chev" aria-hidden="true">›</span></button>'+
+  '<div class="title215-version">Versione '+esc(APP_VERSION_155)+'</div>'+
+  '</section>';
+};
+
+
+
+// PATCH_V216_PRIVATE — Ridimensionamento corretto schermata iniziale.
+// Solo APK privato. L'hero ui215 (1040x1218) viene mostrato INTERO:
+// niente ritaglio cover, niente max-height che tagli l'arcipelago.
+// La larghezza si riduce in proporzione all'altezza disponibile, cosi'
+// logo, stemmi, testo e paesaggio restano tutti visibili in qualita'.
+// Pulsanti: testi completi che vanno a capo, mai ellissi, chevron in
+// colonna riservata senza sovrapposizioni.
+const PATCH_V216_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v216-private";
+ st.textContent=[
+  ".title215{min-height:100dvh;overflow-x:hidden;overflow-y:auto}",
+  ".title215-hero{display:flex;justify-content:center;align-items:flex-start;line-height:0}",
+  ".title215-hero img{display:block;width:min(100%,calc((100dvh - 348px)*0.8539));height:auto;max-height:none;object-fit:contain;object-position:center top;image-rendering:auto}",
+  ".title215-panel{padding:4px 16px 0;gap:9px}",
+  ".title215-btn{min-height:60px;height:auto;grid-template-columns:52px minmax(0,1fr) 18px;column-gap:10px;padding:6px 12px 6px 8px;border-radius:16px}",
+  ".title215-ico{width:52px;height:48px;object-fit:contain}",
+  ".title215-copy{min-width:0;overflow:visible}",
+  ".title215-copy b{font-size:clamp(16px,4.9vw,20px);line-height:1.12;letter-spacing:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}",
+  ".title215-copy span{margin-top:3px;font-size:12.5px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}",
+  ".title215-chev{justify-self:center;align-self:center;font-size:28px;min-width:18px;text-align:center}",
+  ".title215-wake{width:min(92%,360px);min-height:48px;height:auto;margin:10px auto calc(10px + env(safe-area-inset-bottom));grid-template-columns:38px minmax(0,1fr) 18px;column-gap:8px;padding:5px 12px 5px 8px}",
+  ".title215-wake img{width:36px;height:36px;object-fit:contain}",
+  ".title215-wake b{font-size:14px;white-space:normal;overflow:visible}",
+  ".title215-wake span{font-size:11.5px;line-height:1.2;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}",
+  ".title215-wake .title215-chev{font-size:22px}",
+  "@media(max-height:760px){.title215-hero img{width:min(100%,calc((100dvh - 330px)*0.8539))}.title215-panel{gap:8px}.title215-btn{min-height:56px}.title215-ico{height:44px}.title215-wake{min-height:44px;margin-top:8px}}",
+  "@media(max-height:640px){.title215-hero img{width:min(100%,calc((100dvh - 308px)*0.8539))}.title215-panel{gap:6px}.title215-btn{min-height:50px;padding-top:4px;padding-bottom:4px}.title215-ico{width:46px;height:40px}.title215-btn{grid-template-columns:46px minmax(0,1fr) 16px}.title215-copy b{font-size:15.5px}.title215-copy span{font-size:11px}.title215-wake{min-height:42px;margin-top:6px}.title215-wake b{font-size:12.5px}.title215-wake span{font-size:10.5px}}",
+  "@media(max-width:370px){.title215-panel{padding-left:12px;padding-right:12px}.title215-btn{grid-template-columns:46px minmax(0,1fr) 16px;column-gap:8px;padding-right:10px}.title215-ico{width:46px;height:44px}.title215-copy b{font-size:16px}.title215-copy span{font-size:11.5px}.title215-wake{width:94%}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+
+
+// PATCH_V217_PRIVATE — Rifinitura schermata iniziale dallo screenshot.
+// Solo APK privato. Hero intero nello spazio residuo, pulsanti completi,
+// badge NEW interamente dentro il pulsante, pillola Risveglia server e
+// versione sopra la safe-area; tutte le icone quadrate e centrate nei
+// rispettivi riquadri (justify/align center + object-position center).
+const PATCH_V217_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v217-private";
+ st.textContent=[
+  ".title215{height:100dvh;min-height:100dvh;max-height:100dvh;overflow:hidden;box-sizing:border-box;padding-top:env(safe-area-inset-top);padding-bottom:calc(28px + env(safe-area-inset-bottom))}",
+  ".title215-hero{flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;padding:0 6px;box-sizing:border-box}",
+  ".title215-hero img{display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;object-position:center center}",
+  ".title215-panel{flex:none;padding:2px 16px 0;gap:8px}",
+  ".title215-btn{min-height:58px;grid-template-columns:54px minmax(0,1fr) 18px;align-items:center;column-gap:10px;padding:4px 12px 4px 7px}",
+  ".title215-ico{width:50px;height:50px;justify-self:center;align-self:center;margin:0 auto;object-fit:contain;object-position:center center}",
+  ".title215-copy{align-self:center}",
+  ".title215-newon{position:relative;overflow:visible}",
+  ".title215-newon:before{content:'NEW';position:absolute;z-index:3;left:9px;top:4px;padding:2px 6px;border-radius:999px;background:linear-gradient(180deg,#2f7fe0,#174f9e);border:1px solid rgba(168,216,255,.95);box-shadow:0 2px 7px rgba(0,0,0,.38);color:#fff;font-size:8.5px;font-weight:950;line-height:1;letter-spacing:.7px;pointer-events:none}",
+  ".title215-wake{flex:none;width:min(92%,360px);min-height:50px;margin:9px auto 0;grid-template-columns:42px minmax(0,1fr) 18px;align-items:center;column-gap:8px;padding:4px 12px 4px 7px}",
+  ".title215-wake img{width:38px;height:38px;justify-self:center;align-self:center;margin:0 auto;object-fit:contain;object-position:center center}",
+  ".title215-wake>span{align-self:center;min-width:0;text-align:center}",
+  ".title215-version{right:12px;bottom:calc(7px + env(safe-area-inset-bottom));line-height:1.2}",
+  "@media(max-height:760px){.title215{padding-bottom:calc(25px + env(safe-area-inset-bottom))}.title215-panel{gap:7px}.title215-btn{min-height:54px;grid-template-columns:50px minmax(0,1fr) 18px}.title215-ico{width:46px;height:46px}.title215-wake{min-height:46px;margin-top:7px}.title215-wake img{width:36px;height:36px}}",
+  "@media(max-height:640px){.title215{padding-bottom:calc(23px + env(safe-area-inset-bottom))}.title215-hero{padding:0 10px}.title215-panel{gap:5px}.title215-btn{min-height:48px;grid-template-columns:46px minmax(0,1fr) 16px;padding-top:3px;padding-bottom:3px}.title215-ico{width:42px;height:42px}.title215-copy b{font-size:15px}.title215-copy span{font-size:10.5px}.title215-wake{min-height:42px;margin-top:6px}.title215-wake img{width:34px;height:34px}.title215-newon:before{left:7px;top:3px}}",
+  "@media(max-width:370px){.title215-panel{padding-left:12px;padding-right:12px}.title215-btn{grid-template-columns:50px minmax(0,1fr) 16px;column-gap:8px;padding-right:10px}.title215-ico{width:46px;height:46px}.title215-wake{width:94%}}"
+ ].join("\n");document.head.appendChild(st);
+ const viewTitle216=viewTitle;
+ viewTitle=function(){
+  return viewTitle216()
+   .replace("ui215/icon-new-online.png","ui217/icon-new-online.png")
+   .replace("ui215/icon-wake.png","ui217/icon-wake.png");
+ };
+}catch(e){}})();
+
+
+
+// PATCH_V218_PRIVATE — Icone titolo ridisegnate e centrate nel riquadro.
+// Solo APK privato. Le icone Guerra online / Nuova partita offline / Nuova
+// partita online ritagliate dal mockup avevano il disegno spostato rispetto
+// al riquadro: ora sono asset ui218 generati da zero, canvas quadrato con
+// margini uguali e composizione bilanciata con centro a meta' riquadro.
+const PATCH_V218_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v218-private";
+ st.textContent=[
+  ".title215-ico{display:block;justify-self:center;align-self:center;margin:0 auto;object-fit:contain;object-position:center center}"
+ ].join("\n");document.head.appendChild(st);
+ const viewTitle217=viewTitle;
+ viewTitle=function(){
+  return viewTitle217()
+   .replace("ui215/icon-online.png","ui218/icon-online.png")
+   .replace("ui215/icon-new-offline.png","ui218/icon-new-offline.png")
+   .replace("ui217/icon-new-online.png","ui218/icon-new-online.png");
+ };
+}catch(e){}})();
+
+
+
+// PATCH_V219_PRIVATE — Dungeon con area circa doppia e densita'
+// proporzionata. Solo APK privato, niente pubblicazione.
+// - lati x1.42 (area x2 circa), erba gia' proporzionale all'area;
+// - allenatori statici/vaganti, eventi e scrigni raddoppiati;
+// - seconda postazione mercante, spesso secondo campo alleato e
+//   nemico, fontana piu' frequente e possibile seconda fonte;
+// - Colosso atteso circa doppio, ma mai garantito;
+// - timer online effettivo x1.5 (8/15/23 min dai valori 5/10/15
+//   salvati sul server invariato), bonus uscita x1.5;
+// - punti: tetto catture e tetti online invariati; NPC offline
+//   x1.25 perche' anche loro sfruttano dungeon piu' ricchi.
+const PATCH_V219_PRIVATE = true;
+function effectiveDungeonMinutes219(minutes){
+  return Math.ceil((Number(minutes) || 10) * 1.5);
+}
+const _dungeonMinutes219 = dungeonMinutes140;
+dungeonMinutes140 = function(){
+  return effectiveDungeonMinutes219(_dungeonMinutes219());
+};
+const _exitBonus219 = exitBonus112;
+exitBonus112 = function(){
+  const b = _exitBonus219();
+  return {pts:Math.round(b.pts * 1.5),
+    money:Math.round(b.money * 1.5), floors:b.floors};
+};
+const _retreatQuote219 = retreatQuote112;
+retreatQuote112 = function(){
+  const q = _retreatQuote219();
+  q.pts = Math.max(1, Math.ceil(q.pts * 1.25));
+  q.money = Math.ceil(q.money * 1.25);
+  return q;
+};
+// NPC offline: guadagni giornalieri x1.25, registro coerente.
+const _warSimStep219 = warSimStep131;
+warSimStep131 = function(state, rng, playerGain){
+  const before = (state.roster || []).map(p => p.punti || 0);
+  const gains = _warSimStep219(state, rng, playerGain);
+  (state.roster || []).forEach(function(p, i){
+    const delta = Math.max(0, (p.punti || 0) - before[i]);
+    const scaled = Math.round(delta * 1.25);
+    p.punti = before[i] + scaled;
+    const g = gains.find(x => x.id131 === p.id131);
+    if(g) g.gain = scaled;
+  });
+  return gains;
+};
+
+function tiles219(d, type){
+  const out = [];
+  d.floors.forEach(function(fl, f){
+    for(let y=0;y<fl.H;y++) for(let x=0;x<fl.W;x++)
+      if(fl.grid[y][x].t === type) out.push({floor:f,x:x,y:y});
+  });
+  return out;
+}
+function ensureCamps219(d){
+  if(!d || !d.floors) return d;
+  if(!d.camps120) d.camps120 = {ally:null, enemy:null, alarm:false};
+  if(!d.camps219) d.camps219 = {ally:[], enemy:[]};
+  const sync = function(kind, type){
+    const old = d.camps219[kind] || [];
+    const meta = d.camps120[kind];
+    const list = tiles219(d, type).map(function(pos){
+      const prev = old.find(c => c.floor===pos.floor &&
+        c.x===pos.x && c.y===pos.y) ||
+        (meta && meta.floor===pos.floor && meta.x===pos.x &&
+         meta.y===pos.y ? meta : null);
+      return Object.assign({}, prev || {}, pos,
+        kind === "ally"
+          ? {used:!!(prev && prev.used)}
+          : {state:(prev && prev.state) || "active",
+             cooldown:(prev && prev.cooldown) || 0});
+    });
+    // Conserva anche un campo gia' consumato/risolto senza tile.
+    for(const c of old)
+      if(!list.some(x => x.floor===c.floor && x.x===c.x && x.y===c.y))
+        list.push(c);
+    d.camps219[kind] = list;
+    if(!d.camps120[kind] ||
+       !list.some(c => c.floor===d.camps120[kind].floor &&
+         c.x===d.camps120[kind].x && c.y===d.camps120[kind].y))
+      d.camps120[kind] = list.find(c =>
+        kind === "ally" ? !c.used : c.state === "active") || list[0] || null;
+    else {
+      const active = list.find(c =>
+        c.floor===d.camps120[kind].floor &&
+        c.x===d.camps120[kind].x && c.y===d.camps120[kind].y);
+      // Mantieni npc/stato gia' aperti nella modale.
+      Object.assign(active, d.camps120[kind]);
+      d.camps120[kind] = active;
+    }
+    return list;
+  };
+  sync("ally", "camp");
+  sync("enemy", "enemyCamp");
+  return d;
+}
+function extraCell219(d, rng, type, avoidExit){
+  const existing = tiles219(d, type);
+  const floors = d.floors.map((fl,f)=>f).sort(function(a,b){
+    const ea = existing.some(p=>p.floor===a) ? 1 : 0;
+    const eb = existing.some(p=>p.floor===b) ? 1 : 0;
+    return ea-eb || rng()-0.5;
+  });
+  for(const f of floors){
+    const fl = d.floors[f];
+    const dist = bfs112(fl.grid, fl.W, fl.H, fl.entry.x, fl.entry.y);
+    let cells = freeCells112(fl.grid, fl.W, fl.H, dist, 5,
+      [[fl.entry.x,fl.entry.y]])
+      .filter(c => ["floor","grass"].includes(fl.grid[c[1]][c[0]].t))
+      .filter(c => existing.every(p => p.floor!==f ||
+        Math.abs(p.x-c[0]) + Math.abs(p.y-c[1]) >= 7))
+      .filter(c => !avoidExit || !fl.exit ||
+        Math.abs(fl.exit.x-c[0]) + Math.abs(fl.exit.y-c[1]) > 2);
+    if(cells.length){
+      const c = cells[Math.floor(rng()*cells.length)];
+      fl.grid[c[1]][c[0]].t = type;
+      return {floor:f,x:c[0],y:c[1]};
+    }
+  }
+  return null;
+}
+const _generateDungeon219 = generateDungeon;
+generateDungeon = function(day){
+  const d = _generateDungeon219(day);
+  const rng = mulberry32((d.seed || dungeonSeed(day)) ^ 0x219219);
+  d.bigDungeon219 = true;
+  // Seconda postazione dello stesso mercante: stesso stock, niente
+  // duplicazione di quantita'; serve a non attraversare mezza mappa.
+  if(tiles219(d,"merchant").length === 1 && rng() < 0.85 &&
+     extraCell219(d,rng,"merchant",false))
+    d.log.push("🧙 Il mercante errante ha due postazioni in questo grande dungeon: stessa merce, niente ricariche.");
+  // Fontane: prima 80% dal generatore; possibile seconda, oppure
+  // recupero se la prima non e' uscita.
+  const springs = tiles219(d,"spring").length;
+  if(((springs === 1 && rng() < 0.40) ||
+      (springs === 0 && rng() < 0.35)) &&
+     extraCell219(d,rng,"spring",false)){
+    d.fountainPresent = true;
+    if(springs === 1)
+      d.log.push("⛲ Ricognitori segnalano una seconda fonte curativa nel dungeon.");
+  }
+  ensureCamps219(d);
+  if(d.camps219.ally.length === 1 && rng() < 0.80)
+    extraCell219(d,rng,"camp",false);
+  else if(d.camps219.ally.length === 0 && rng() < 0.50)
+    extraCell219(d,rng,"camp",false);
+  if(d.camps219.enemy.length === 1 && rng() < 0.75)
+    extraCell219(d,rng,"enemyCamp",false);
+  else if(d.camps219.enemy.length === 0 && rng() < 0.50)
+    extraCell219(d,rng,"enemyCamp",false);
+  ensureCamps219(d);
+  if(d.camps219.ally.length > 1)
+    d.log.push("⛺ Ci sono " + d.camps219.ally.length +
+      " accampamenti alleati in questo grande dungeon.");
+  if(d.camps219.enemy.length > 1)
+    d.log.push("🏕️ Attenzione: avvistati " + d.camps219.enemy.length +
+      " accampamenti nemici.");
+  // Secondo Colosso raro: atteso totale circa doppio, entrambi
+  // facoltativi da incontrare ma obbligatori al contatto come ora.
+  if(tiles219(d,"boss").length === 1 && rng() < 0.12 &&
+     extraCell219(d,rng,"boss",true)){
+    d.colosso160 = true;
+    d.log.push("👹 Le tracce sono doppie: potrebbe esserci un secondo Colosso.");
+  }
+  return d;
+};
+// Campi multipli: la modale esistente lavora sul campo toccato.
+const _handleTile219 = handleTile;
+handleTile = function(cell){
+  if(X && cell && (cell.t === "camp" || cell.t === "enemyCamp")){
+    ensureCamps219(X);
+    const kind = cell.t === "camp" ? "ally" : "enemy";
+    const camp = (X.camps219[kind] || []).find(c =>
+      c.floor === X.floor && c.x === X.px && c.y === X.py);
+    if(camp) X.camps120[kind] = camp;
+  }
+  const wasSpring = !!(cell && cell.t === "spring");
+  const out = _handleTile219(cell);
+  if(wasSpring && X && tiles219(X,"spring").length)
+    X.fountainUsed = false; // resta un'altra fonte da usare
+  return out;
+};
+const _movePlayer219 = movePlayer;
+movePlayer = function(dx, dy){
+  const out = _movePlayer219(dx, dy);
+  if(screen === "esplora" && X && !B && !X.campPending120 &&
+     !(typeof window !== "undefined" && window._eventMandatory119)){
+    ensureCamps219(X);
+    const camp = (X.camps219.enemy || []).find(c =>
+      c.state === "active" && c.floor === X.floor &&
+      Math.abs(c.x-X.px) + Math.abs(c.y-X.py) === 1 &&
+      X.steps >= (c.cooldown || 0));
+    if(camp){
+      X.camps120.enemy = camp;
+      enemyCamp120();
+    }
+  }
+  return out;
+};
+const _ensureDungeon219 = ensureDungeonV112;
+ensureDungeonV112 = function(d){
+  const out = _ensureDungeon219(d);
+  if(d && d.floors) ensureCamps219(d);
+  return out;
+};
+
+
+// PATCH_V220_PRIVATE — Dungeon: Legenda/Ritirati fuori dalla mappa.
+// Solo APK privato per Matteo: server/web non toccati.
+// Screenshot Cimitero Abbandonato: il chip "Alleanza Crepuscolo"
+// copriva la parte alta del dungeon e Legenda/Ritirati coprivano
+// quella bassa. Ora il chip alleanza non viene renderizzato sulla
+// mappa e i due pulsanti stanno nello spazio vuoto sotto
+// Squadra/Zaino/Mappa, sopra la strip della squadra, sfruttando
+// l'altezza del D-pad senza allungare la schermata. Nella mappa
+// intera restano nella fascia strumenti dedicata sotto la mappa,
+// dove non coprono le tile.
+const PATCH_V220_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v220-private";
+ st.textContent=[
+  // Tre righe: azioni, Legenda/Ritirati, squadra. Il D-pad occupa
+  // le prime due righe a destra, quindi i pulsanti riempiono lo
+  // spazio vuoto senza spingere in basso la squadra.
+  ".d180.d220 .d180-controls{grid-template-rows:auto auto auto;gap:7px 9px}",
+  ".d180.d220 .d180-actions{grid-column:1;grid-row:1;min-width:0}",
+  ".d180.d220 .d180-right{grid-column:2;grid-row:1/3;align-self:start}",
+  ".d180.d220 .d220-tools{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;min-width:0;align-self:start}",
+  ".d180.d220 .d180-team.d207-team{grid-column:1/-1;grid-row:3}",
+  ".d180.d220 .d220-tools button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;min-width:0;min-height:38px!important;max-height:42px!important;padding:6px 8px!important;border:1px solid rgba(255,203,5,.72)!important;border-radius:999px!important;background:linear-gradient(180deg,rgba(49,46,129,.96),rgba(13,20,66,.97))!important;color:#fff!important;font-size:13.5px;font-weight:900!important;line-height:1!important;white-space:nowrap;overflow:hidden!important;box-shadow:inset 0 1px rgba(255,255,255,.22),0 8px 20px rgba(0,0,0,.42)}",
+  ".d180.d220 .d220-tools button:active{filter:brightness(1.25)}",
+  ".d180.d220 .d220-tools button img.pixel183{position:static!important;left:auto!important;top:auto!important;width:21px!important;height:21px!important;min-width:21px!important;max-width:21px!important;min-height:21px!important;max-height:21px!important;flex:0 0 21px!important;object-fit:contain!important;image-rendering:auto!important;margin:0!important;pointer-events:none}",
+  // Sicurezza: nessun chip alleanza sopra le tile, in nessun tema.
+  ".d180.d220 .d180-alliance{display:none!important}",
+  "@media(max-width:380px){.d180.d220 .d180-controls{gap:6px 7px}.d180.d220 .d220-tools{gap:6px}.d180.d220 .d220-tools button{min-height:36px!important;padding:5px 6px!important;font-size:12.5px;gap:5px!important}.d180.d220 .d220-tools button img.pixel183{width:19px!important;height:19px!important;min-width:19px!important;max-width:19px!important;min-height:19px!important;max-height:19px!important;flex-basis:19px!important}}",
+  "@media(max-height:730px){.d180.d220 .d220-tools button{min-height:34px!important;max-height:38px!important;padding:5px 7px!important}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore220=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore220();
+ if(!X||!G)return html;
+ html=html.replace(/<section class="([^"]*)"/,function(m,cls){
+  return '<section class="'+cls+(/(^| )d220( |$)/.test(cls)?"":" d220")+'"';});
+ // Via la scritta Alleanza Aurora/Crepuscolo dalla mappa: copriva
+ // le tile. L'alleanza resta leggibile dallo stemma in header.
+ html=html.replace(/<span class="d180-chip d180-alliance[^"]*">[\s\S]*? Alleanza (?:Aurora|Crepuscolo)<\/span>/g,"");
+ // Mappa intera: Legenda/Ritirati sono gia' nella fascia strumenti
+ // sotto la mappa e non coprono tile; non spostarli sotto l'overlay.
+ if(G.dungeonFull167)return html;
+ // Estrai i due pulsanti dagli strumenti sovrapposti alla mappa.
+ let legendBtn="",retreatBtn="";
+ html=html.replace(/<button[^>]*onclick="legend153\(\)"[^>]*>[\s\S]*?<\/button>/,
+  function(m){legendBtn=m;return "";});
+ html=html.replace(/<button[^>]*onclick="retreatExploration\(\)"[^>]*>[\s\S]*?<\/button>/,
+  function(m){retreatBtn=m;return "";});
+ // Online la Legenda non era tra gli strumenti mappa (c'erano
+ // Comunella/Chat): aggiungila comunque nella nuova riga.
+ if(!legendBtn)
+  legendBtn='<button onclick="legend153()"><img class="pixel183" '+
+   'src="ui208/legenda.png" alt="" aria-hidden="true">Legenda</button>';
+ if(!retreatBtn)
+  retreatBtn='<button onclick="retreatExploration()"><img class="pixel183" '+
+   'src="ui208/ritirati.png" alt="" aria-hidden="true">Ritirati</button>';
+ // Offline gli strumenti mappa restano vuoti: rimuovi il contenitore.
+ html=html.replace('<div class="d180-maptools"></div>',"");
+ // Nuova riga tra Squadra/Zaino/Mappa e la strip della squadra.
+ const tools='<div class="d220-tools" aria-label="Strumenti dungeon">'+
+  legendBtn+retreatBtn+'</div>';
+ const teamAt=html.indexOf('<div class="d180-team');
+ if(teamAt>=0)html=html.slice(0,teamAt)+tools+html.slice(teamAt);
+ return html;
+};
+
+
+
+
+// PATCH_V221_PRIVATE — Punti credibili ed eventi canonici.
+// Solo APK privato per Matteo: server/web/GitHub/Render non toccati.
+// Screenshot giorno 13: giocatore impegnato 2152 pt, secondo NPC 1416.
+// Causa: dungeon doppi = molte piu' fonti ripetibili per il giocatore,
+// mentre gli NPC restavano quasi al ritmo precedente. Correzione senza
+// rubberband falso: rendimento decrescente giornaliero sulle fonti
+// ripetibili del giocatore + NPC forti piu' competitivi per skill/forma.
+// Boss, missioni, uscita e torneo restano pieni: premiano imprese vere.
+const PATCH_V221_PRIVATE = true;
+
+// ---------- 1) Punti: diminishing sulle fonti ripetibili ----------
+const POINTS221_CAPS = {cattura:35, allenatori:90, campi:90, eventi:60,
+  strumenti:90, altro:70};
+function points221State(){
+  if(!G) return null;
+  if(!G.points221 || G.points221.day !== G.day)
+    G.points221 = {day:G.day, repeat:0, cat:{}};
+  return G.points221;
+}
+function points221Category(reason){
+  const r = String(reason || "").toLowerCase();
+  if(r.indexOf("cattura di") === 0) return "cattura";
+  if(/missione|torneo|capo fazione|comandante|boss|uscita raggiunta/.test(r))
+    return "impresa";
+  if(/consegnato|altare|strumento di guerra/.test(r)) return "strumenti";
+  if(/accampamento|avamposto|infiltrazione/.test(r)) return "campi";
+  if(/evento|gara di stile|pedaggio|alleato salvato|smarrito|maledizione/.test(r))
+    return "eventi";
+  if(/vittoria|rivale|allenatore|guardie|colosso|sfida/.test(r))
+    return "allenatori";
+  return "altro";
+}
+// Quanti punti "pieni" spettano a una fonte ripetibile oggi:
+// primi 100 pt ripetibili al 100%, successivi 60 al 50%, oltre al 25%,
+// con tetto morbido per categoria. Ritorna il valore da accreditare.
+function points221Allowed(n, reason){
+  const cat = points221Category(reason);
+  if(n <= 0 || cat === "impresa") return {pts:n, cat:cat, reduced:false};
+  const st = points221State();
+  if(!st) return {pts:n, cat:cat, reduced:false};
+  const cap = POINTS221_CAPS[cat] || 52;
+  const catUsed = st.cat[cat] || 0;
+  let remaining = n, allowed = 0;
+  // Tetto di categoria: oltre il tetto vale 1/4.
+  const inCap = Math.max(0, Math.min(remaining, cap - catUsed));
+  remaining -= inCap;
+  // Rendimento decrescente sul totale ripetibile giornaliero.
+  let budget = inCap, used = st.repeat;
+  const tiers = [[100,1],[160,0.5],[Infinity,0.25]];
+  for(const tier of tiers){
+    if(budget <= 0) break;
+    const room = Math.max(0, tier[0] - used);
+    const take = Math.min(budget, room);
+    allowed += take * tier[1];
+    used += take; budget -= take;
+  }
+  allowed += remaining * 0.25;
+  allowed = Math.max(1, Math.round(allowed));
+  st.repeat += inCap;
+  st.cat[cat] = catUsed + inCap;
+  return {pts:allowed, cat:cat, reduced:allowed < n};
+}
+const _addWarPoints221 = addWarPoints;
+addWarPoints = function(n, reason){
+  if(!G || !n || n < 0) return _addWarPoints221(n, reason);
+  const calc = points221Allowed(n, reason);
+  let pts = calc.pts;
+  // Compensa il moltiplicatore Pressione/Rimonta interno, cosi' il
+  // tetto morbido resta vicino al valore dichiarato.
+  try{
+    const m = (typeof momentum145 === "function") ? momentum145() : null;
+    if(m && m.ptsMult && m.ptsMult !== 1)
+      pts = Math.max(1, Math.round(pts / m.ptsMult));
+  }catch(e){}
+  const r = calc.reduced && reason
+    ? reason + " [rendimento giornaliero ridotto: fonti ripetibili]"
+    : reason;
+  return _addWarPoints221(pts, r);
+};
+
+// Colosso: niente triplo conteggio. Il generico boss da 50 pt viene
+// soppresso quando esistono gia' i premi dedicati v1.53/v1.60.
+const _addWarPointsColosso221 = addWarPoints;
+addWarPoints = function(n, reason){
+  if(B && B.kind === "boss" && B.v153 && n === 50 &&
+     /comandante|allenatore/.test(String(reason || ""))) return;
+  return _addWarPointsColosso221(n, reason);
+};
+// Dominio: chi e' avanti rischia di piu', non guadagna di piu'.
+if(typeof momentum145 === "function"){
+  const _momentum221 = momentum145;
+  momentum145 = function(){
+    const m = _momentum221();
+    if(m && m.leading && m.ptsMult > 1.02) m.ptsMult = 1.02;
+    return m;
+  };
+}
+
+// ---------- NPC competitivi per merito, niente catch-up sul giocatore ----------
+// Stessa base v1.41/v2.19, ma senza bonus legato al ritmo del giocatore:
+// chi e' forte (skill) e in forma guadagna di piu', in modo leggibile.
+warSimStep131 = function(state, rng, playerGain){
+  const day = state.day;
+  const allyOf = t => state.alliances.Aurora.includes(t)
+    ? "Aurora" : "Crepuscolo";
+  const myAl = allyOf(state.factionType);
+  const factionSum = t => state.roster
+    .filter(p => p.tipo === t)
+    .reduce((a,p) => a + (p.punti || 0), 0) +
+    (t === state.factionType ? (state.playerPoints || 0) : 0);
+  const score = name => state.alliances[name]
+    .reduce((s,t) => s + factionSum(t), 0);
+  const myScore = score(myAl);
+  const foeScore = score(myAl === "Aurora" ? "Crepuscolo" : "Aurora");
+  const gauss = () => (rng() + rng() + rng() - 1.5) * 2;
+  const gains = [];
+  for(const p of state.roster){
+    if(p.kind131 === "player"){
+      gains.push({nome:p.nome, tipo:p.tipo, gain:0,
+        leader:!!p.leader131, id131:p.id131});
+      continue;
+    }
+    const al = allyOf(p.tipo);
+    const skill = p.skill112 || 1;
+    p.form131 = clamp((p.form131 || 0) * 0.6 + gauss() * 2.4, -6, 6);
+    let gain = (54 + day * 2.0) * Math.pow(skill, 1.25) +
+      gauss() * 7 + p.form131;
+    const diff = al === myAl ? (foeScore - myScore)
+                             : (myScore - foeScore);
+    gain += clamp(diff / 900, -4, 7);
+    if(al !== myAl){
+      gain *= 1.02;
+    }
+    if(p.tipo === state.factionType) gain *= 0.95;
+    if(p.leader131) gain *= 0.5;
+    if(rng() < 0.02 + (skill > 1.2 ? 0.05 : 0))
+      gain += 25 + rng() * 35;
+    // v2.19: dungeon doppi anche per gli NPC (x1.25).
+    // v2.21: i piu' forti sfruttano meglio i dungeon grandi.
+    const skillFactor = p.leader131 ? 1.02 :
+      skill >= 1.25 ? 1.10 : skill >= 1.15 ? 1.07 :
+      skill >= 1.05 ? 1.04 : skill >= 0.95 ? 1.02 : 1.0;
+    gain *= 1.25 * skillFactor;
+    const g = Math.max(0, Math.round(gain));
+    p.punti = (p.punti || 0) + g;
+    gains.push({nome:p.nome, tipo:p.tipo, gain:g,
+      leader:!!p.leader131, id131:p.id131});
+  }
+  return gains;
+};
+// Simulazione attesa (deterministica) per audit/report: profili umani
+// con fonti ripetibili/imprese giornaliere e miglior NPC skill 1.34.
+function pointsSim221(days){
+  const profiles = {
+    casual:{repeat:62, impresa:26},
+    impegnato:{repeat:128, impresa:38},
+    ottimale:{repeat:172, impresa:46}
+  };
+  const out = {};
+  for(const name of Object.keys(profiles)){
+    let total = 0;
+    for(let d=1; d<=days; d++){
+      const scale = 0.72 + d * 0.035;
+      const rep = profiles[name].repeat * scale;
+      const eff = Math.min(rep,100) +
+        Math.max(0,Math.min(rep,160)-100)*0.5 +
+        Math.max(0,rep-160)*0.25;
+      total += eff + profiles[name].impresa * scale;
+    }
+    out[name] = Math.round(total);
+  }
+  let npcTop = 0, npcMid = 0;
+  for(let d=1; d<=days; d++){
+    const base = 54 + d * 2.0;
+    npcTop += base * Math.pow(1.34,1.25) * 1.25 * 1.10 + 2.2;
+    npcMid += base * Math.pow(1.0,1.25) * 1.25 * 1.02;
+  }
+  out.npcTop = Math.round(npcTop);
+  out.npcMid = Math.round(npcMid);
+  return out;
+}
+
+// ---------- 2) Tantissimi eventi canonici nuovi ----------
+// Ogni evento ha scelte con meccaniche reali diverse: stato, felicita',
+// EV, mappa, teletrasporto, catene a giorni, sconti, bonus vittoria,
+// incontri rari/Alfa, furti, rischi calcolati e conseguenze nel bene/male.
+const F221 = {
+  money:(a,b)=>()=>{ const m=Math.round(ri(a,b)*0.5)+G.day*18;
+    addMoney(m); return "Guadagni "+fmt(m)+" ₽."; },
+  moneyLoss:(p,cap)=>()=>{ const l=evMoneyLoss(p,cap||1200);
+    return "Perdi "+fmt(l)+" ₽."; },
+  item:(id,n)=>()=>{ addItem(id,n||1);
+    return "Ottieni "+getItem(id).nome+((n||1)>1?" ×"+n:"")+"."; },
+  itemLoss:()=>()=>{ const ids=Object.keys(G.inv||{})
+      .filter(id=>G.inv[id]>0 && !getItem(id).punti);
+    if(!ids.length) return "Non hai oggetti da perdere.";
+    const id=choice(ids); addItem(id,-1);
+    return "Perdi 1 "+getItem(id).nome+"."; },
+  heal:p=>()=>{ evHealTeam(p);
+    return "La squadra recupera il "+Math.round(p*100)+"% dei PS."; },
+  healFull:()=>()=>{ healTeam(); return "Squadra completamente curata."; },
+  dmg:p=>()=>evDamageLead(p)+".",
+  dmgTeam:p=>()=>{ let n=0; for(const m of G.team){ if(m.hp>1){
+      const d=Math.max(1,Math.floor(statsOf(m)[0]*p));
+      m.hp=Math.max(1,m.hp-d); n++; } }
+    return n+" Pokémon della squadra perdono PS (mai sotto 1)."; },
+  status:(st)=>()=>{ const m=evLead();
+    if(m&&m.hp>0&&!m.status){ m.status=st||choice(
+      ["veleno","paralisi","sonno","scottatura"]);
+      return monName(m)+": "+statusLabel(m.status)+"."; }
+    return "Nessuno stato nuovo: il caposquadra era gia' segnato."; },
+  cure:()=>()=>{ for(const m of G.team)m.status=null;
+    return "Tutti gli stati della squadra sono curati."; },
+  pp:()=>()=>{ for(const m of G.team)for(const mv of m.moves)
+      mv.pp=moveObj(mv.id).ppMax;
+    return "PP di tutte le mosse ripristinati."; },
+  ppLoss:()=>()=>{ const m=evLead(); let n=0;
+    if(m)for(const mv of m.moves){ const cut=Math.min(mv.pp,5);
+      mv.pp-=cut; n+=cut; }
+    return monName(m)+" perde "+n+" PP totali."; },
+  exp:m=>()=>evExpLead(m||0.9)+".",
+  happy:n=>()=>{ const m=evLead(); if(m)addHappiness(m,n);
+    return monName(m)+": felicita' "+(n>0?"+":"")+n+
+      " (ora "+(m?m.happiness:0)+"/255)."; },
+  happyTeam:n=>()=>{ for(const m of G.team)addHappiness(m,n);
+    return "Felicita' di tutta la squadra "+(n>0?"+":"")+n+"."; },
+  ev:(stat,n)=>()=>{ const m=evLead(); if(!m.evs)m.evs=[0,0,0,0,0,0];
+    const before=m.evs[stat]; addEV142(m,stat,n);
+    return monName(m)+": EV "+["PS","Attacco","Difesa","Att. Sp.",
+      "Dif. Sp.","Velocita'"][stat]+" +"+(m.evs[stat]-before)+"."; },
+  pts:n=>()=>{ addWarPoints(n,"evento canonico nel dungeon");
+    return "Punti guerra dall'evento."; },
+  ptsLoss:n=>()=>{ addWarPoints(-n,"evento canonico sfavorevole");
+    return "La fazione perde "+n+" punti guerra."; },
+  reveal:r=>()=>{ const n=evRevealRadius(r||4);
+    return "Nebbia diradata: "+n+" caselle rivelate."; },
+  rare:()=>()=>{ if(X)X.rareBoostNext=true;
+    return "Il prossimo incontro selvatico sara' piu' raro."; },
+  alpha:()=>()=>{ if(X)X.forceAlphaNext=true;
+    return "Il prossimo incontro selvatico sara' un Alfa."; },
+  wild:rare=>()=>{ setTimeout(function(){startWildBattle(!!rare);},50);
+    return "Un Pokémon selvatico appare!"; },
+  trainer:boss=>()=>{ setTimeout(function(){
+      startTrainerBattle(!!boss);},50);
+    return boss?"Un comandante nemico ti sfida!":
+      "Un allenatore nemico ti sfida!"; },
+  discount:p=>()=>{ if(X)X.merchantDiscount=Math.min(
+      X.merchantDiscount||1,p||0.75);
+    return "Sconto dal mercante errante di questo dungeon."; },
+  bonus:n=>()=>{ if(X)X.pendingWarBonus=(X.pendingWarBonus||0)+n;
+    return "Se vinci la prossima battaglia da allenatore: +"+n+
+      " punti extra."; },
+  tm:()=>()=>{ const tm=randomTm112(); addItem(tm,1);
+    return "Ottieni "+getItem(tm).nome+"."; },
+  warItem:()=>()=>{ const id=choice(WAR_ITEM_IDS); addItem(id,1);
+    return "Ottieni "+getItem(id).nome+" da consegnare all'Altare."; },
+  berry:()=>()=>{ const id=choice(["baccarancia","baccaciliegia",
+      "baccapesca","baccaprugna","baccacedro"]);
+    addItem(id,2); return "Ottieni "+getItem(id).nome+" ×2."; },
+  ball:()=>()=>{ const id=G.day>=10?"ultraball":
+      G.day>=4?"megaball":"pokeball"; addItem(id,2);
+    return "Ottieni "+getItem(id).nome+" ×2."; },
+  chain:(key,days)=>()=>{ if(!G.eventFlags119)G.eventFlags119={};
+    G.eventFlags119[key]={dueDay:G.day+(days||2),setDay:G.day};
+    return "Questa scelta avra' una conseguenza tra "+
+      (days||2)+" giorni."; },
+  teleportExit:()=>()=>{ if(!X||!X.floors)return "Nessun passaggio.";
+    const last=X.floors[X.floors.length-1];
+    X.floor=X.floors.length-1; X.grid=last.grid; X.W=last.W; X.H=last.H;
+    X.revealed=last.revealed||X.revealed;
+    const ex=last.exit||{x:1,y:1};
+    X.px=Math.max(1,ex.x-1); X.py=ex.y;
+    if(X.grid[X.py][X.px].t==="wall"){X.px=last.entry.x;X.py=last.entry.y;}
+    revealAround(); return "Il passaggio ti porta vicino all'uscita "+
+      "dell'ultimo piano."; },
+  teleportEntry:()=>()=>{ if(!X)return "Nessun passaggio.";
+    const fl=X.floors[X.floor]; X.px=fl.entry.x; X.py=fl.entry.y;
+    revealAround(); return "Ricompari all'ingresso di questo piano."; },
+  risk:(p,good,bad)=>()=>Math.random()<p?good():bad(),
+  seq:(...fns)=>()=>fns.map(f=>f()).join(" "),
+  txt:s=>()=>s
+};
+function E221(id,cat,w,minDay,temi,t,d,scelte,extra){
+  const ev={id:"v221-"+id,cat112:cat,w:w,minDay:minDay||0,
+    temi:temi||null,t:t,d:d,
+    scelte:scelte.map(s=>({a:s[0],preview:s[1],fn:s[2]}))};
+  if(extra)Object.assign(ev,extra);
+  return ev;
+}
+const EVENTI_221 = [
+E221("albero-bacche","tema",7,0,["Erba","Coleottero"],"🌳 Albero di Bacche carico","Un albero canonico pieno di Bacche mature, ma le fronde si muovono.",
+ [["Scuoti l'albero","Bacche o Pokémon nascosto",F221.risk(.65,F221.berry(),F221.wild(false))],
+  ["Raccogli solo quelle cadute","Cura leggera sicura",F221.seq(F221.item("baccarancia",2),F221.heal(.15))],
+  ["Lascia un'offerta","Felicita' squadra",F221.happyTeam(6)]]),
+E221("miele-ape","tema",6,3,["Erba","Coleottero","Volante"],"🍯 Miele sugli alberi","Miele dolcissimo cola da un tronco: profumo da incontro raro.",
+ [["Spalma il miele sull'erba","Prossimo incontro raro",F221.rare()],
+  ["Assaggialo con la squadra","Cura e felicita'",F221.seq(F221.heal(.25),F221.happyTeam(5))],
+  ["Prendine un barattolo","Oggetti da vendere",F221.item("frammento",2)]]),
+E221("erba-scuote","mistero",7,0,null,"🌿 Erba che si scuote","Una macchia d'erba alta trema da sola, come nei percorsi canonici.",
+ [["Avvicinati piano","Incontro raro",F221.seq(F221.rare(),F221.wild(true))],
+  ["Lancia una Bacca","Felicita' o fuga",F221.risk(.6,F221.happy(12),F221.txt("Il Pokémon fugge con la Bacca."))],
+  ["Segna il punto","Mappa rivelata",F221.reveal(3)]]),
+E221("polvere-strada","mistero",6,2,["Terra","Roccia","Normale"],"💨 Nuvola di polvere","Polvere sollevata da qualcosa che corre sotto la superficie.",
+ [["Segui la scia","Incontro selvatico",F221.wild(false)],
+  ["Scava nel punto fermo","Tesoro o danno",F221.risk(.55,F221.money(500,1300),F221.dmg(.1))],
+  ["Aspetta che si posi","PP ripristinati",F221.pp()]]),
+E221("increspatura","mistero",6,2,["Acqua"],"🌊 Increspatura sull'acqua","Cerchi concentrici: qualcosa nuota proprio sotto.",
+ [["Pesca con la canna improvvisata","Incontro d'acqua",F221.wild(true)],
+  ["Getta una Poké Ball vuota","Rischio oggetto/tesoro",F221.risk(.5,F221.item("perla",1),F221.itemLoss())],
+  ["Osserva i riflessi","Mappa e calma",F221.seq(F221.reveal(4),F221.happyTeam(4))]]),
+E221("ombra-cielo","mistero",6,4,["Volante","Buio"],"🦅 Ombra nel cielo","Un'ombra enorme passa sopra di te e gira in cerchio.",
+ [["Alza lo sguardo e sfida","Incontro raro",F221.seq(F221.rare(),F221.wild(true))],
+  ["Nasconditi sotto le rocce","Sicuro, niente bottino",F221.txt("L'ombra si allontana." )],
+  ["Corri allo scoperto","Punti o danno",F221.risk(.55,F221.pts(16),F221.dmg(.14))]]),
+E221("nido-uova","tema",6,5,null,"🥚 Nido con uova","Uova calde in un nido ben nascosto. La madre potrebbe tornare.",
+ [["Proteggi il nido","Punti e felicita'",F221.seq(F221.pts(14),F221.happyTeam(7))],
+  ["Osserva da lontano","Esperienza",F221.exp(1.0)],
+  ["Avvicinati troppo","Madre furiosa: battaglia",F221.wild(true)]]),
+E221("fossile","tesoro",5,8,["Roccia","Terra"],"🦴 Fossile nella roccia","Un fossile canonico affiora dalla parete, quasi intero.",
+ [["Estrailo con cura","Materiale prezioso",F221.seq(F221.item("pepita",1),F221.exp(.6))],
+  ["Estrailo in fretta","Rischio crollo",F221.risk(.6,F221.item("frammento",3),F221.dmgTeam(.08))],
+  ["Fotografalo per il Pokédex","Esperienza e punti",F221.seq(F221.exp(.8),F221.pts(8))]]),
+E221("rovine-unown","lore",5,7,["Psico","Spettro","Roccia"],"🔠 Rovine Unown","Simboli Unown sulle pareti formano quasi una frase.",
+ [["Decifra i simboli","Esperienza mentale",F221.seq(F221.exp(1.2),F221.ev(3,8))],
+  ["Tocca il simbolo centrale","Teletrasporto ingresso",F221.teleportEntry()],
+  ["Copia la frase","Punti lore",F221.pts(15)]]),
+E221("altare-tipo","epico",4,10,null,"🛐 Altare del tipo","Un altare antico dedicato al tipo di questo dungeon.",
+ [["Offri una Bacca","Bonus prossima vittoria",F221.bonus(25)],
+  ["Prega in silenzio","Cura totale",F221.seq(F221.healFull(),F221.cure())],
+  ["Profana l'altare","Tesoro ma maledizione",F221.seq(F221.money(900,2000),F221.status("veleno"))]]),
+E221("trappola-fossa","trappola",6,3,null,"🕳️ Fossa nascosta","Il terreno cede: sotto c'e' una fossa da trappola classica.",
+ [["Salta oltre","Agilita': EV Velocita'",F221.ev(5,8)],
+  ["Scendi a esplorare","Tesoro o danno",F221.risk(.55,F221.warItem(),F221.dmg(.16))],
+  ["Riempila di terra","Punti sicurezza",F221.pts(10)]]),
+E221("leva-porta","mappa",6,4,["Acciaio","Elettro","Roccia"],"⚙️ Leva e porta sigillata","Una leva arrugginita e una porta con ingranaggi antichi.",
+ [["Tira la leva","Passaggio verso uscita",F221.teleportExit()],
+  ["Forza gli ingranaggi","MT o danno",F221.risk(.5,F221.tm(),F221.dmg(.12))],
+  ["Studia il meccanismo","Mappa rivelata",F221.reveal(5)]]),
+E221("teletrasporto","mistero",5,6,["Psico","Folletto"],"🌀 Pannello di teletrasporto","Un pannello luminoso come nelle basi dei Team malvagi.",
+ [["Salici sopra","Vicino all'uscita",F221.teleportExit()],
+  ["Inverti i cavi","Ingresso piano + sconto",F221.seq(F221.teleportEntry(),F221.discount(.8))],
+  ["Smontalo per pezzi","Materiali",F221.item("frammento",2)]]),
+E221("ghiaccio-scivoloso","tema",6,3,["Ghiaccio"],"🧊 Ghiaccio scivoloso","Una lastra perfetta: un passo e si scivola fino in fondo.",
+ [["Scivola controllato","EV Velocita'",F221.ev(5,10)],
+  ["Scivola a tutta velocita'","Punti o caduta",F221.risk(.6,F221.pts(18),F221.dmg(.15))],
+  ["Rompi il ghiaccio","Oggetto sommerso",F221.item("perla",1)]]),
+E221("corrente-fiume","tema",6,3,["Acqua"],"🏞️ Corrente impetuosa","L'acqua corre forte verso una cascata lontana.",
+ [["Lasciati trasportare","Vicino all'uscita, danno lieve",F221.seq(F221.dmg(.06),F221.teleportExit())],
+  ["Nuota controcorrente","EV PS",F221.ev(0,10)],
+  ["Pesca nella corrente","Incontro raro",F221.wild(true)]]),
+E221("masso-forza","sfida",6,4,["Lotta","Roccia","Terra"],"🪨 Masso da Forza","Un masso tondo blocca un anfratto: serve Forza o ingegno.",
+ [["Spingilo con la squadra","Tesoro nascosto",F221.seq(F221.warItem(),F221.ev(1,6))],
+  ["Scalalo","Mappa rivelata",F221.reveal(5)],
+  ["Prova a romperlo","Danno o materiale",F221.risk(.5,F221.item("frammento",2),F221.dmg(.12))]]),
+E221("albero-taglio","sfida",6,2,["Erba","Coleottero"],"🌲 Albero da Taglio","Un alberello fitto chiude una scorciatoia, classico da Taglio.",
+ [["Taglia i rami","Scorciatoia uscita",F221.teleportExit()],
+  ["Raccogli le Bacche basse","Bacche",F221.berry()],
+  ["Cerca nidi tra i rami","Incontro o esperienza",F221.risk(.5,F221.wild(false),F221.exp(.7))]]),
+E221("ponte-fragile","rischio",6,5,null,"🌉 Ponte fragile","Assi marce sopra un dirupo. Sotto, qualcosa luccica.",
+ [["Attraversa piano","Punti coraggio",F221.pts(14)],
+  ["Corri dall'altra parte","Tesoro o caduta",F221.risk(.55,F221.money(700,1600),F221.dmgTeam(.1))],
+  ["Cala una corda sotto","Materiale",F221.item("perla",1)]]),
+E221("statua-guardiano","lore",5,9,["Drago","Roccia","Spettro"],"🗿 Statua guardiano","La statua ha occhi di gemma e una ciotola per offerte.",
+ [["Offri denaro","Bonus vittoria",F221.seq(F221.moneyLoss(.04,700),F221.bonus(30))],
+  ["Prendi le gemme","Ricco ma punti persi",F221.seq(F221.money(1000,2200),F221.ptsLoss(12))],
+  ["Inchinati","Felicita' e cura",F221.seq(F221.happyTeam(8),F221.heal(.3))]]),
+E221("pozza-elementale","tema",6,4,null,"💧 Pozza elementale","Acqua che brilla del colore del tipo del dungeon.",
+ [["Bevi con la squadra","Cura e PP",F221.seq(F221.heal(.4),F221.pp())],
+  ["Immergi una Ball","Ball migliorate",F221.ball()],
+  ["Agita la pozza","Stato casuale",F221.status()]]),
+];
+
+EVENTI_221.push(
+E221("infermiera-joy","alleato",6,3,null,"💗 Infermiera volontaria","Una volontaria con grembiule rosa ha un kit da Centro Pokémon.",
+ [["Fatti curare gratis","Cura totale",F221.seq(F221.healFull(),F221.cure())],
+  ["Aiutala con i feriti","Punti e felicita'",F221.seq(F221.pts(16),F221.happyTeam(6))],
+  ["Compra scorte a prezzo amico","Sconto mercante",F221.discount(.7)]]),
+E221("agente-jenny","guerra",5,5,null,"👮 Agente in pattuglia","Un'agente cerca testimoni di un furto di Ball.",
+ [["Denuncia il nascondiglio","Punti guerra",F221.pts(20)],
+  ["Segui le tracce","Allenatore nemico",F221.trainer(false)],
+  ["Chiedi una ricompensa","Denaro",F221.money(400,900)]]),
+E221("professore-campo","lore",5,4,null,"🔬 Ricercatore sul campo","Un assistente del Professore studia gli habitat del dungeon.",
+ [["Mostragli il caposquadra","Esperienza",F221.exp(1.1)],
+  ["Aiutalo a campionare","MT",F221.tm()],
+  ["Chiedi del tipo del dungeon","Mappa rivelata",F221.reveal(4)]]),
+E221("fotografo","sfida",6,3,null,"📸 Fotografo Pokémon","«Una foto d'azione del tuo asso e diventi famoso!»",
+ [["Posa in battaglia simulata","Punti o PP persi",F221.risk(.65,F221.pts(18),F221.ppLoss())],
+  ["Foto tranquilla di gruppo","Felicita' squadra",F221.happyTeam(10)],
+  ["Vendi una foto rara","Denaro",F221.money(600,1400)]]),
+E221("archeologo","lore",5,8,["Roccia","Terra","Psico"],"🏺 Archeologo smarrito","Scava da giorni e ha perso la via dell'uscita.",
+ [["Scortalo fuori","Punti e conseguenza",F221.seq(F221.pts(15),F221.chain("archeologo-grato221",2))],
+  ["Compra i suoi reperti","Materiali",F221.seq(F221.moneyLoss(.05,800),F221.item("perla",2))],
+  ["Leggi le sue note","Mappa rivelata",F221.reveal(6)]]),
+E221("bambino-smarrito","alleato",6,2,null,"🧒 Allenatore alle prime armi","Un ragazzino ha perso il suo Pokémon tra l'erba alta.",
+ [["Cerca con lui","Incontro o punti",F221.risk(.6,F221.seq(F221.pts(16),F221.happyTeam(5)),F221.wild(false))],
+  ["Regalagli una Pozione","Punti gentilezza",F221.seq(F221.itemLoss(),F221.pts(12))],
+  ["Insegnagli a catturare","Esperienza",F221.exp(.8)]]),
+E221("eremita-tutor","epico",4,12,null,"🧙 Eremita tutor","Un vecchio maestro conosce mosse che nessun libro riporta.",
+ [["Allenati con lui","EV e esperienza",F221.seq(F221.ev(1,10),F221.exp(1.0))],
+  ["Chiedi una MT rara","MT",F221.tm()],
+  ["Meditate insieme","PP e felicita'",F221.seq(F221.pp(),F221.happyTeam(8))]]),
+E221("mercante-nero","mercante",5,9,["Buio","Veleno"],"🕶️ Mercato nero","Un tizio vende merce «caduta da un camion» della fazione nemica.",
+ [["Compra sottobanco","Ball a sconto mercante",F221.seq(F221.ball(),F221.discount(.85))],
+  ["Denuncialo","Punti ma ritorsione",F221.seq(F221.pts(18),F221.trainer(false))],
+  ["Tratta sul prezzo","Denaro o oggetto perso",F221.risk(.55,F221.money(500,1200),F221.itemLoss())]]),
+E221("venditore-bacche","mercante",6,2,["Erba","Folletto"],"🍓 Venditore di Bacche","Bancarella improvvisata: Bacche di ogni colore.",
+ [["Compra un assortimento","Bacche ×2",F221.berry()],
+  ["Assaggia gratis","Cura leggera",F221.heal(.2)],
+  ["Aiutalo a raccogliere","Sconto e punti",F221.seq(F221.discount(.75),F221.pts(8))]]),
+E221("collezionista-ball","economia",5,6,null,"🔴 Collezionista di Ball","Scambia Ball rare per materiali luccicanti.",
+ [["Scambia un materiale","Ball migliori",F221.seq(F221.itemLoss(),F221.ball())],
+  ["Mostragli la collezione","Denaro",F221.money(500,1100)],
+  ["Sfida a lancio preciso","Punti o Ball persa",F221.risk(.6,F221.pts(15),F221.itemLoss())]]),
+E221("team-razzo-trappola","rivale",5,7,["Buio","Veleno"],"🚀 Trappola stile Team","Un cartello «TESORO GRATIS» con una freccia troppo evidente.",
+ [["Segui la freccia","Imboscata allenatore",F221.trainer(false)],
+  ["Cerca il filo della trappola","Punti astuzia",F221.pts(16)],
+  ["Gira il cartello","Conseguenza futura",F221.chain("cartello-girato221",2)]]),
+E221("pallone-aerostatico","mappa",5,8,["Volante"],"🎈 Mongolfiera alleata","Una mongolfiera della tua alleanza sorvola il dungeon.",
+ [["Sali per ricognizione","Mappa rivelata ampia",F221.reveal(7)],
+  ["Chiedi rifornimenti","Oggetti cura",F221.seq(F221.item("superpozione",2),F221.item("megaball",2))],
+  ["Segnala posizioni nemiche","Punti guerra",F221.pts(18)]]),
+E221("treno-miniera","mappa",5,6,["Terra","Roccia","Acciaio"],"🚃 Carrello da miniera","Binari e un carrello: destinazione ignota, velocita' garantita.",
+ [["Salta sul carrello","Vicino all'uscita",F221.teleportExit()],
+  ["Frena a meta' strada","Tesoro laterale",F221.money(600,1500)],
+  ["Spingi il carrello vuoto","EV Attacco",F221.ev(1,8)]]),
+E221("ascensore-guast","mappa",5,7,["Acciaio","Elettro"],"🛗 Ascensore guasto","Pulsanti lampeggianti e cavi scoperti.",
+ [["Premi ultimo piano","Uscita o scossa",F221.risk(.6,F221.teleportExit(),F221.status("paralisi"))],
+  ["Ripara i cavi","Sconto mercante",F221.discount(.8)],
+  ["Scendi dal vano","Ingresso piano",F221.teleportEntry()]]),
+E221("pioggia-danza","meteo",6,3,["Acqua","Volante"],"🌧️ Danza della pioggia","Pokémon selvatici danzano e il cielo si apre.",
+ [["Danza con loro","Cura e felicita'",F221.seq(F221.heal(.3),F221.happyTeam(8))],
+  ["Raccogli l'acqua piovana","Cura Totale",F221.item("curaTotale",1)],
+  ["Ripara gli strumenti","PP persi o punti",F221.risk(.5,F221.pts(12),F221.ppLoss())]]),
+E221("sole-intenso","meteo",6,3,["Fuoco","Erba"],"☀️ Sole intenso","Caldo feroce: le Bacche maturano a vista d'occhio.",
+ [["Raccogli Bacche mature","Bacche",F221.berry()],
+  ["Allenati sotto il sole","EV o scottatura",F221.risk(.65,F221.ev(3,10),F221.status("scottatura"))],
+  ["Cerca ombra","Riposo cura",F221.heal(.35)]]),
+E221("tempesta-sabbia","meteo",6,4,["Terra","Roccia"],"🏜️ Tempesta di sabbia","Sabbia ovunque: occhi e zaino in pericolo.",
+ [["Copri la squadra","Difesa EV",F221.ev(2,10)],
+  ["Corri attraverso","Punti o danno squadra",F221.risk(.55,F221.pts(16),F221.dmgTeam(.08))],
+  ["Aspetta in una grotta","PP ripristinati",F221.pp()]]),
+E221("neve-fitta","meteo",6,4,["Ghiaccio"],"❄️ Nevicata fitta","Fiocchi enormi e silenzio bianco.",
+ [["Gioca nella neve","Felicita' squadra",F221.happyTeam(12)],
+  ["Cerca tracce fresche","Incontro raro",F221.seq(F221.rare(),F221.wild(true))],
+  ["Costruisci un riparo","Cura",F221.heal(.4)]]),
+E221("campo-elettrico","meteo",5,6,["Elettro"],"⚡ Campo elettrico naturale","Scintille blu corrono sul terreno come un Campo Elettrico.",
+ [["Carica le Ball","Ball o paralisi",F221.risk(.6,F221.ball(),F221.status("paralisi"))],
+  ["Allenati tra le scintille","EV Velocita'",F221.ev(5,10)],
+  ["Scarica a terra","Punti sicurezza",F221.pts(12)]]),
+E221("campo-erboso","meteo",6,3,["Erba","Folletto"],"🌱 Campo Erboso spontaneo","L'erba brilla e cura chi la calpesta.",
+ [["Riposa sul campo","Cura forte",F221.heal(.55)],
+  ["Raccogli semi","Bacche e materiali",F221.seq(F221.berry(),F221.item("frammento",1))],
+  ["Medita","Esperienza",F221.exp(1.0)]]),
+E221("campo-psichico","meteo",5,7,["Psico"],"🔮 Campo Psichico residuo","Oggetti leggeri fluttuano: resta energia psichica.",
+ [["Concentrati","EV Att. Sp.",F221.ev(3,10)],
+  ["Lascia fluttuare lo zaino","Oggetto a rischio",F221.risk(.55,F221.tm(),F221.itemLoss())],
+  ["Segui le onde mentali","Mappa rivelata",F221.reveal(6)]]),
+E221("campo-nebbioso","meteo",5,7,["Folletto","Spettro"],"🌫️ Campo Nebbioso","Nebbia rosa che confonde sensi e bussola.",
+ [["Attraversa a tentoni","Uscita o ingresso",F221.risk(.5,F221.teleportExit(),F221.teleportEntry())],
+  ["Chiama i compagni","Felicita' squadra",F221.happyTeam(7)],
+  ["Raccogli rugiada","Cura stati",F221.cure()]]),
+E221("daycare-uovo","catena",4,8,null,"🥚 Uovo affidato","Un allevatore ti affida un Uovo: «Tienilo al caldo!»",
+ [["Accetta l'Uovo","Conseguenza tra 3 giorni",F221.chain("uovo221",3)],
+  ["Aiutalo a scaldarlo qui","Felicita' squadra",F221.happyTeam(9)],
+  ["Declina con gentilezza","Punti",F221.pts(8)]]),
+E221("safari-esca","sfida",6,4,null,"🎯 Esca da Zona Safari","Esche e fango da Safari: tecnica antica per catturare.",
+ [["Usa l'esca","Prossimo incontro raro",F221.rare()],
+  ["Usa il fango","Alfa o fuga punti",F221.risk(.5,F221.alpha(),F221.pts(6))],
+  ["Conserva il kit","Ball",F221.ball()]]),
+E221("pokesnack","tema",6,2,null,"🍪 PokéSnack profumati","Dolci che attirano Pokémon golosi da ogni direzione.",
+ [["Offrili alla squadra","Felicita' e cura",F221.seq(F221.happyTeam(10),F221.heal(.2))],
+  ["Spargili sull'erba","Incontro selvatico",F221.wild(false)],
+  ["Vendili al mercante","Sconto",F221.discount(.8)]]),
+E221("repellente-rovesciato","negativo",6,2,null,"🧴 Repellente rovesciato","La boccetta si rompe: odore fortissimo ovunque.",
+ [["Approfitta della calma","Mappa rivelata",F221.reveal(5)],
+  ["Lava via l'odore","PP persi",F221.ppLoss()],
+  ["Cerca Pokémon curiosi","Incontro raro",F221.seq(F221.rare(),F221.wild(true))]]),
+E221("canna-pesca","sfida",6,3,["Acqua"],"🎣 Canna da pesca abbandonata","Una Super Canna con lenza ancora in acqua.",
+ [["Pesca paziente","Incontro raro",F221.wild(true)],
+  ["Pesca veloce","Oggetto o niente",F221.risk(.55,F221.item("perla",1),F221.txt("Solo alghe."))],
+  ["Ripara la canna","Esperienza",F221.exp(.7)]]),
+E221("radice-cura","cura",6,3,["Erba"],"🌿 Radice curativa amara","Medicina antica: efficace ma dal sapore terribile.",
+ [["Dalla al caposquadra","Cura ma felicita' giu'",F221.seq(F221.heal(.6),F221.happy(-8))],
+  ["Prepara un decotto dolce","Cura squadra",F221.heal(.4)],
+  ["Conservala","Cura Totale",F221.item("curaTotale",1)]]),
+E221("vitamina","tesoro",5,9,null,"💊 Vitamina sigillata","Una vitamina per statistiche, ancora sigillata.",
+ [["Dalla al caposquadra","EV casuale forte",F221.ev(1,12)],
+  ["Vendila","Denaro",F221.money(800,1600)],
+  ["Dividila in squadra","Esperienza",F221.exp(.9)]]),
+E221("caramella-rara","epico",3,14,null,"🍬 Caramella Rara","Una Caramella Rara vera, lucida e preziosissima.",
+ [["Dalla all'asso","Esperienza enorme",F221.exp(2.2)],
+  ["Conservala per il torneo","Felicita' squadra",F221.happyTeam(6)],
+  ["Mostrala ai rivali","Punti fama",F221.pts(20)]]),
+E221("masterball-finta","rischio",5,10,null,"🟣 Master Ball... finta?","Sembra una Master Ball. Troppo bella per essere vera.",
+ [["Provala sul prossimo incontro","Alfa garantito in vista",F221.alpha()],
+  ["Aprila con cautela","Tesoro o trappola",F221.risk(.5,F221.warItem(),F221.dmg(.12))],
+  ["Vendila come cimelio","Denaro",F221.money(700,1500)]]),
+);
+
+EVENTI_221.push(
+E221("contest-stile","sfida",6,5,["Folletto","Normale"],"🎀 Gara di stile improvvisata","Giudici da Contest valutano mosse e presenza scenica.",
+ [["Esibisciti","Punti o imbarazzo",F221.risk(.65,F221.pts(22),F221.happy(-6))],
+  ["Trucca la squadra","Felicita' squadra",F221.happyTeam(9)],
+  ["Fai da giudice","Denaro",F221.money(400,900)]]),
+E221("pokeathlon","sfida",6,6,["Lotta","Volante"],"🏅 Mini Pokéathlon","Ostacoli, sprint e salti: mini-giochi da Pokéathlon.",
+ [["Gareggia in velocita'","EV Velocita'",F221.ev(5,12)],
+  ["Gareggia in forza","EV Attacco",F221.ev(1,12)],
+  ["Tifa dagli spalti","Punti",F221.pts(12)]]),
+E221("musical","sfida",5,6,["Folletto","Psico"],"🎵 Musical Pokémon","Un palco improvvisato e costumi coloratissimi.",
+ [["Balla con la squadra","Felicita' e PP",F221.seq(F221.happyTeam(12),F221.pp())],
+  ["Canta da solista","Punti o stonatura",F221.risk(.6,F221.pts(18),F221.ppLoss())],
+  ["Vendi i costumi","Denaro",F221.money(500,1100)]]),
+E221("dream-world","mistero",4,11,["Psico","Spettro"],"💤 Sogno condiviso","Un Pokémon addormentato sogna un mondo di bacche.",
+ [["Entra nel sogno","Bacche e cura",F221.seq(F221.berry(),F221.heal(.35))],
+  ["Sveglialo piano","Felicita'",F221.happy(14)],
+  ["Ruba il sogno","Esperienza ma stato sonno",F221.seq(F221.exp(1.2),F221.status("sonno"))]]),
+E221("ultravarco","epico",3,18,["Psico","Drago","Buio"],"🌌 Ultravarco instabile","Uno squarcio luminoso pulsa: energia ultradimensionale.",
+ [["Osserva da lontano","Esperienza e punti",F221.seq(F221.exp(1.3),F221.pts(15))],
+  ["Avvicinati","Alfa o danno squadra",F221.risk(.5,F221.alpha(),F221.dmgTeam(.12))],
+  ["Sigilla lo squarcio","Punti sicurezza",F221.pts(22)]]),
+E221("portale-leggendario","epico",3,16,null,"✨ Eco leggendaria","Un'eco di Pokémon leggendario: prova, non cattura.",
+ [["Affronta la prova","Bonus vittoria grande",F221.bonus(45)],
+  ["Ascolta l'eco","Esperienza e felicita'",F221.seq(F221.exp(1.4),F221.happyTeam(8))],
+  ["Offri uno strumento di guerra","Punti o oggetto perso",F221.risk(.6,F221.pts(30),F221.itemLoss())]]),
+E221("villain-imboscata","rivale",4,12,["Buio"],"😈 Squadra villain","Uniformi scure: vogliono i tuoi strumenti di guerra.",
+ [["Combatti","Allenatore forte",F221.trainer(true)],
+  ["Fuggi tra le rocce","Danno o mappa",F221.risk(.55,F221.reveal(5),F221.dmg(.15))],
+  ["Negozia","Denaro perso, punti",F221.seq(F221.moneyLoss(.06,1000),F221.pts(10))]]),
+E221("spia-alleata","guerra",5,7,null,"🕵️ Spia alleata","Un informatore ha mappe e movimenti nemici.",
+ [["Compra le informazioni","Mappa ampia",F221.seq(F221.moneyLoss(.04,700),F221.reveal(7))],
+  ["Scambia notizie","Punti guerra",F221.pts(18)],
+  ["Segui la spia","Conseguenza futura",F221.chain("spia221",2)]]),
+E221("convoglio-rifornimenti","guerra",5,6,null,"🚚 Convoglio alleato","Rifornimenti per la tua alleanza, scorta scarsa.",
+ [["Scorta il convoglio","Punti e bonus",F221.seq(F221.pts(16),F221.bonus(20))],
+  ["Chiedi una parte","Oggetti cura",F221.seq(F221.item("iperpozione",1),F221.item("megaball",2))],
+  ["Segnala la rotta sicura","Sconto mercante",F221.discount(.8)]]),
+E221("deposito-nemico2","guerra",5,8,null,"📦 Deposito nemico sorvegliato","Casse nemiche e una guardia distratta.",
+ [["Infiltrati","Strumento di guerra",F221.warItem()],
+  ["Sabota le casse","Punti grandi",F221.pts(26)],
+  ["Attira la guardia","Allenatore nemico",F221.trainer(false)]]),
+E221("bandiera-contesa","guerra",6,5,null,"🚩 Bandiera contesa","La bandiera di un avamposto e' caduta nel fango.",
+ [["Rialzala per la tua alleanza","Punti e bonus",F221.seq(F221.pts(18),F221.bonus(15))],
+  ["Strappa quella nemica","Punti o imboscata",F221.risk(.6,F221.pts(24),F221.trainer(false))],
+  ["Usala come mantello","Felicita' squadra",F221.happyTeam(7)]]),
+E221("ferito-nemico","alleato",5,6,null,"🩹 Nemico ferito","Un combattente nemico chiede aiuto, disarmato.",
+ [["Curarlo","Punti onore, conseguenza",F221.seq(F221.pts(14),F221.chain("nemico-grato221",2))],
+  ["Interrogalo","Mappa rivelata",F221.reveal(6)],
+  ["Lasciarlo ai suoi","Niente punti",F221.txt("I suoi compagni lo recuperano." )]]),
+E221("mercato-scambio","economia",6,4,null,"🔄 Scambio tra allenatori","Allenatori scambiano oggetti e consigli.",
+ [["Scambia un oggetto","MT",F221.seq(F221.itemLoss(),F221.tm())],
+  ["Scambia consigli","Esperienza",F221.exp(.9)],
+  ["Vendi materiali","Denaro",F221.money(600,1300)]]),
+E221("asta-improvvisata","economia",5,8,null,"🔨 Asta improvvisata","Un banditore vende un lotto misterioso.",
+ [["Offri denaro","Lotto o fregatura",F221.seq(F221.moneyLoss(.07,1200),
+    F221.risk(.6,F221.warItem(),F221.item("frammento",1)))],
+  ["Osserva i rivali","Punti astuzia",F221.pts(12)],
+  ["Rilancia per finta","Denaro o punti persi",F221.risk(.55,F221.money(500,1100),F221.ptsLoss(8))]]),
+E221("slot-machine","rischio",5,7,["Elettro","Normale"],"🎰 Slot abbandonata","Una slot da Casinò ancora accesa, gettoni dentro.",
+ [["Gioca i gettoni","Denaro o niente",F221.risk(.45,F221.money(900,2200),F221.txt("Tre Magikarp. Niente."))],
+  ["Smonta la slot","Materiali",F221.item("frammento",2)],
+  ["Lascia un gettone","Felicita'",F221.happy(8)]]),
+E221("ruota-fortuna","rischio",6,5,null,"🎡 Ruota della fortuna","Gira e vinci: premi veri, rischi veri.",
+ [["Gira forte","Premio casuale",F221.risk(.6,F221.ball(),F221.dmg(.08))],
+  ["Gira piano","Bacche sicure",F221.berry()],
+  ["Trucca la ruota","Denaro o punti persi",F221.risk(.5,F221.money(700,1500),F221.ptsLoss(10))]]),
+E221("dado-gigante","rischio",6,4,null,"🎲 Dado gigante di pietra","Un dado antico: il numero uscito decide la sorte.",
+ [["Lancialo","Fortuna o sfortuna",F221.risk(.55,F221.seq(F221.pts(18),F221.money(400,900)),F221.seq(F221.dmg(.1),F221.itemLoss()))],
+  ["Studialo","Esperienza",F221.exp(.8)],
+  ["Spingilo giu' per la china","EV Attacco",F221.ev(1,9)]]),
+E221("specchio-distorto","mistero",5,9,["Spettro","Psico"],"🪞 Specchio distorto","Il riflesso si muove mezzo secondo dopo di te.",
+ [["Tocca lo specchio","Teletrasporto ingresso",F221.teleportEntry()],
+  ["Rompi lo specchio","Tesoro o stato",F221.risk(.5,F221.item("perla",2),F221.status("sonno"))],
+  ["Guarda a lungo","EV Dif. Sp.",F221.ev(4,10)]]),
+E221("orologio-antico","lore",5,10,["Acciaio","Psico"],"🕰️ Orologio antico","Le lancette girano all'indietro, poi si fermano.",
+ [["Carica l'orologio","PP ripristinati",F221.pp()],
+  ["Gira le lancette avanti","Vicino all'uscita",F221.teleportExit()],
+  ["Ascolta il ticchettio","Esperienza",F221.exp(1.0)]]),
+E221("biblioteca-sommersa","lore",5,9,["Acqua","Psico"],"📚 Biblioteca sommersa","Libri gonfi d'acqua con mappe antiche.",
+ [["Salva le mappe","Mappa rivelata",F221.reveal(7)],
+  ["Leggi un trattato","Esperienza",F221.exp(1.2)],
+  ["Vendi i volumi rari","Denaro",F221.money(700,1600)]]),
+E221("serra-abbandonata","tema",6,4,["Erba","Veleno"],"🌺 Serra abbandonata","Piante rare e spore colorate ovunque.",
+ [["Raccogli piante","Bacche e cura",F221.seq(F221.berry(),F221.heal(.25))],
+  ["Respira le spore","Stato o esperienza",F221.risk(.5,F221.exp(1.1),F221.status("veleno"))],
+  ["Annaffia tutto","Felicita' squadra",F221.happyTeam(8)]]),
+E221("officina-robot","tema",5,8,["Acciaio","Elettro"],"🤖 Officina robotica","Un robot assistente ripete: «RICARICA? RICARICA?»",
+ [["Fatti ricaricare","PP e cura",F221.seq(F221.pp(),F221.heal(.3))],
+  ["Riprogrammalo","Sconto mercante",F221.discount(.75)],
+  ["Smontalo","Materiali o scossa",F221.risk(.6,F221.item("frammento",3),F221.status("paralisi"))]]),
+E221("cimitero-lumi","tema",5,7,["Spettro","Buio"],"🕯️ Lumi nel cimitero","Fiammelle blu guidano tra le tombe.",
+ [["Segui i lumi","Mappa o incontro",F221.risk(.6,F221.reveal(6),F221.wild(true))],
+  ["Accendi una candela","Punti rispetto",F221.pts(14)],
+  ["Spegni i lumi","Tesoro o stato",F221.risk(.5,F221.warItem(),F221.status("sonno"))]]),
+E221("vulcano-soffione","tema",6,5,["Fuoco","Terra"],"🌋 Soffione vulcanico","Vapore e zolfo: il terreno respira.",
+ [["Cuoci Bacche al vapore","Bacche e cura",F221.seq(F221.berry(),F221.heal(.25))],
+  ["Raccogli zolfo","Materiali",F221.item("frammento",2)],
+  ["Salta sul getto","Punti o scottatura",F221.risk(.55,F221.pts(18),F221.status("scottatura"))]]),
+E221("ghiacciaio-crepa","tema",5,8,["Ghiaccio"],"🧊 Crepa nel ghiacciaio","Dentro il ghiaccio, qualcosa di antico e lucente.",
+ [["Scava nel ghiaccio","Perla o danno",F221.risk(.6,F221.item("perla",2),F221.dmg(.12))],
+  ["Ascolta i suoni","Esperienza",F221.exp(.9)],
+  ["Segna la crepa","Mappa rivelata",F221.reveal(4)]]),
+E221("deserto-miraggio","tema",6,5,["Terra","Fuoco"],"🏜️ Miraggio nel deserto","Un'oasi perfetta... forse troppo perfetta.",
+ [["Corri all'oasi","Cura o illusione",F221.risk(.55,F221.healFull(),F221.dmgTeam(.08))],
+  ["Segui le stelle diurne","Mappa rivelata",F221.reveal(5)],
+  ["Aspetta che svanisca","PP ripristinati",F221.pp()]]),
+E221("giungla-liane","tema",6,4,["Erba","Coleottero"],"🌴 Liane da Tarzan","Liane robuste sopra un burrone verde.",
+ [["Dondolati oltre","Vicino all'uscita",F221.teleportExit()],
+  ["Raccogli frutti alti","Bacche",F221.berry()],
+  ["Taglia una liana","Materiale o incontro",F221.risk(.5,F221.item("frammento",1),F221.wild(false))]]),
+E221("palude-bolle","tema",6,4,["Veleno","Acqua"],"🫧 Bolle nella palude","Bolle viola salgono dal fango con odore dolciastro.",
+ [["Scoppia le bolle","Oggetto o veleno",F221.risk(.55,F221.item("curaTotale",1),F221.status("veleno"))],
+  ["Raccogli il gas","Materiali",F221.item("frammento",2)],
+  ["Gira al largo","Mappa rivelata",F221.reveal(4)]]),
+E221("caverna-cristalli","tema",5,7,["Roccia","Folletto"],"💎 Caverna di cristalli","Cristalli che cantano quando li sfiori.",
+ [["Stacca un cristallo","Materiale prezioso",F221.item("perla",2)],
+  ["Ascolta il canto","Felicita' e PP",F221.seq(F221.happyTeam(9),F221.pp())],
+  ["Colpisci forte","Tesoro o crollo",F221.risk(.5,F221.warItem(),F221.dmgTeam(.1))]]),
+E221("castello-specchi","tema",5,10,["Buio","Spettro"],"🏰 Sala degli specchi","Mille riflessi, una sola uscita vera.",
+ [["Segui il riflesso giusto","Vicino all'uscita",F221.teleportExit()],
+  ["Rompi tutti gli specchi","Punti persi, tesoro",F221.seq(F221.ptsLoss(8),F221.money(800,1800))],
+  ["Chiudi gli occhi e ascolta","Esperienza",F221.exp(1.1)]]),
+E221("laboratorio-esperimento","tema",5,11,["Elettro","Psico","Acciaio"],"🧪 Esperimento instabile","Provette che bollono da sole da anni.",
+ [["Stabilizza la reazione","MT",F221.tm()],
+  ["Bevi il siero","EV o stato",F221.risk(.55,F221.ev(3,14),F221.status("paralisi"))],
+  ["Evacua la stanza","Punti sicurezza",F221.pts(14)]]),
+E221("isola-misteriosa-segnale","epico",4,13,["Drago","Folletto","Acqua"],"🏝️ Segnale dall'isola misteriosa","Un segnale luminoso da un'isola che non esiste sulle mappe.",
+ [["Rispondi al segnale","Conseguenza futura",F221.chain("segnale221",2)],
+  ["Nuota verso la luce","Alfa o danno",F221.risk(.5,F221.alpha(),F221.dmg(.14))],
+  ["Annota le coordinate","Punti lore",F221.pts(18)]]),
+);
+// Conseguenze a catena dei nuovi eventi.
+EVENTI_221.push(
+E221("archeologo-grato","catena",8,0,null,"🏺 L'archeologo ricambia","L'archeologo scortato ti ha lasciato una mappa del tesoro.",
+ [["Segui la mappa","Strumento di guerra",F221.warItem()],
+  ["Vendila","Denaro",F221.money(700,1500)]],
+ {chainReq:"archeologo-grato221"}),
+E221("cartello-girato","catena",8,0,null,"🚀 La trappola si ritorce","I villain hanno seguito il tuo cartello girato: bottino incustodito!",
+ [["Prendi il bottino","Denaro e punti",F221.seq(F221.money(600,1400),F221.pts(14))],
+  ["Lascia un biglietto","Punti stile",F221.pts(18)]],
+ {chainReq:"cartello-girato221"}),
+E221("uovo-schiuso","catena",8,0,null,"🐣 L'Uovo si schiude","L'Uovo affidato si schiude: un piccolo Pokémon ti guarda!",
+ [["Accoglilo in squadra/Box","Esperienza e felicita'",F221.seq(F221.exp(1.2),F221.happyTeam(12))],
+  ["Riportalo all'allevatore","Punti e Bacche",F221.seq(F221.pts(16),F221.berry())]],
+ {chainReq:"uovo221"}),
+E221("spia-ritorno","catena",8,0,null,"🕵️ La spia ritorna","La spia ha intercettato i piani nemici di domani.",
+ [["Usa i piani","Bonus vittoria",F221.bonus(35)],
+  ["Passali al capo","Punti guerra",F221.pts(22)]],
+ {chainReq:"spia221"}),
+E221("nemico-grato","catena",8,0,null,"🩹 Debito d'onore","Il nemico curato ti lascia passare un convoglio alleato.",
+ [["Accetta il passaggio","Punti e oggetti",F221.seq(F221.pts(18),F221.ball())],
+  ["Stringigli la mano","Felicita' squadra",F221.happyTeam(10)]],
+ {chainReq:"nemico-grato221"}),
+E221("segnale-risposta","catena",8,0,null,"🏝️ Risposta dall'isola","Una bottiglia con una MT e una mappa stellare.",
+ [["Prendi la MT","MT",F221.tm()],
+  ["Studia la mappa","Mappa rivelata",F221.reveal(7)]],
+ {chainReq:"segnale221"})
+);
+for(const ev of EVENTI_221)
+  if(!EVENT_POOL.some(e=>e.id===ev.id)) EVENT_POOL.push(ev);
+const EVENT_COUNT_221 = EVENT_POOL.length;
+
+// =====================================================================
+// PATCH_V222_PRIVATE — Colossi battibili (-30% reale e oltre).
+// Solo APK privato per Matteo: server/web non toccati.
+//
+// Diagnosi: il Colosso v1.60+ era un muro, specie scelta come la
+// piu' forte del tema (BST massimo), livello tetto selvatico
+// +3..+8, IV perfetti, EV 252/252, oggetto tenuto, PS x2,3,
+// altre statistiche x1,28 e 2-3 cure da allenatore del 50%.
+// Simulazione squadre mono-tipo (18 fazioni x 18 temi, squadra
+// consumata dal dungeon): winrate impegnato 4-16% ai giorni
+// 3/7/13/20/27. Imbattibile davvero, e per giunta obbligatorio
+// al contatto dal v1.96: un muro che non si puo' aggirare.
+//
+// Nuova taratura v2.22 (obbligatorio resta tale):
+// - specie tematica forte ma non la piu' forte: circa 70o
+//   percentile BST del pool, tetto BST per giorno +40;
+// - livello = tetto selvatico +1 (prima +3..+8);
+// - PS x1,75 (prima x2,3: -24% di pool, -34% col livello),
+//   altre statistiche x1,12 (prima x1,28: -13%, -24% col livello);
+// - IV 21, EV 252 totali distribuiti (prima IV 31 e 252/252);
+// - niente oggetto tenuto;
+// - mosse: potenza max 100, niente cure/setup/sonno/OHKO;
+// - cure da allenatore: 0 fino al giorno 15, 1 dal giorno 16
+//   (prima 2, poi 3);
+// - fase affaticata: sotto meta' PS la Velocita' cala di
+//   1 grado, una sola volta, niente furia;
+// - premi punti/denaro x0,8, proporzionati alla difficolta';
+//   MT, strumento di guerra e mappa restano garantiti.
+// Simulazione stessa griglia (giorni 7/13/20/27): impegnato
+// 67-90%, casual o squadra consumata 34-50%. Resta un boss che costa KO e
+// oggetti, ma non decide da solo la giornata.
+// =====================================================================
+const PATCH_V222_PRIVATE = true;
+const COLOSSO222 = {
+  hpMult: 1.75, statMult: 1.12,
+  oldHpMult: 2.3, oldStatMult: 1.28,
+  rewardMult: 0.8
+};
+function colossoLevel222(day){
+  const d = clamp(day || 1, 1, 30);
+  return clamp(wildLevelRange(d)[1] + 1, 5, 88);
+}
+function colossoHeals222(day){
+  return (day || 1) >= 16 ? 1 : 0;
+}
+// Statistiche: il wrapper v1.60 moltiplica PS x2,3 e resto
+// x1,28; qui si riporta ai nuovi moltiplicatori dichiarati.
+const _statsOf222 = statsOf;
+statsOf = function(mon){
+  const out = _statsOf222(mon);
+  if(mon && mon.colosso160){
+    out[0] = Math.max(1, Math.floor(out[0] *
+      COLOSSO222.hpMult / COLOSSO222.oldHpMult));
+    for(let i = 1; i < 6; i++)
+      out[i] = Math.max(1, Math.floor(out[i] *
+        COLOSSO222.statMult / COLOSSO222.oldStatMult));
+  }
+  return out;
+};
+const COLOSSO222_BANNED_EFFECTS = new Set([
+  "cura50", "sleep",
+  "atk+", "atk++", "def+", "def++", "def+++",
+  "spa+", "spa++", "spa+++", "spe+", "spe++",
+  "eva+", "eva++"
+]);
+const COLOSSO222_BANNED_IDS = new Set([
+  "12", "32", "90", "329", // OHKO: Ghigliottina/Perforcorno/Abisso/Ffreddo
+  "156"                    // Riposo
+]);
+function colossoMoveAllowed222(mv){
+  return !!mv && mv.potenza > 0 && mv.potenza <= 100 &&
+    !COLOSSO222_BANNED_EFFECTS.has(mv.effetto) &&
+    !COLOSSO222_BANNED_IDS.has(String(mv.id));
+}
+function softenColossoMoves222(mon){
+  const sp = SPECIES[mon.sp];
+  const kept = [];
+  const add = mv => {
+    if(mv && colossoMoveAllowed222(mv) &&
+       !kept.some(k => String(k.id) === String(mv.id)))
+      kept.push({id:String(mv.id), pp:mv.ppMax});
+  };
+  for(const slot of pickMoves(sp, mon.level)) add(moveObj(slot.id));
+  if(kept.length < 4){
+    const pool = sp.learn.map(x => moveObj(String(x[1])))
+      .filter(colossoMoveAllowed222)
+      .sort((a, b) => b.potenza - a.potenza);
+    for(const mv of pool){ if(kept.length >= 4) break; add(mv); }
+  }
+  if(kept.length < 2){
+    // Specie poverissime: almeno una mossa di stato non vietata.
+    for(const x of sp.learn){
+      const mv = moveObj(String(x[1]));
+      if(!COLOSSO222_BANNED_EFFECTS.has(mv.effetto) &&
+         !COLOSSO222_BANNED_IDS.has(String(mv.id)) &&
+         !kept.some(k => k.id === String(mv.id))){
+        kept.push({id:String(mv.id), pp:mv.ppMax});
+        if(kept.length >= 2) break;
+      }
+    }
+  }
+  if(!kept.length) kept.push({id:"33", pp:moveObj("33").ppMax});
+  mon.moves = kept.slice(0, 4);
+  return mon.moves;
+}
+function colossoSpecies222(theme, level, seedKey){
+  let pool = ALL_SPECIES.filter(sp =>
+    sp.tipi.includes(theme) && !sp.leggendario &&
+    sp.rarita <= 3 && levelCoherent(sp, level) &&
+    sp.learn.filter(x => colossoMoveAllowed222(
+      moveObj(String(x[1])))).length >= 2);
+  const cap = (typeof bstCapByDay === "function"
+    ? bstCapByDay() : 680) + 40;
+  const capped = pool.filter(sp => sp.bst <= cap);
+  if(capped.length >= 3) pool = capped;
+  if(!pool.length)
+    pool = ALL_SPECIES.filter(sp =>
+      sp.tipi.includes(theme) && !sp.leggendario &&
+      levelCoherent(sp, level));
+  if(!pool.length) return null;
+  pool = pool.slice().sort((a, b) => b.bst - a.bst);
+  const h = (typeof hash153 === "function")
+    ? hash153(String(seedKey || theme)) : 0;
+  // 25-35% dalla cima: forte, mai la specie piu' forte del tema.
+  const idx = clamp(Math.floor(pool.length *
+    (0.25 + (h % 11) / 100)), 0, pool.length - 1);
+  return pool[idx];
+}
+function tuneColosso222(id, opts){
+  opts = opts || {};
+  if(!id || id.kind !== "boss" || !id.team || !id.team.length)
+    return id;
+  if(id.v222tuned && !opts.force) return id;
+  const day = (G && G.day) || 1;
+  const level = colossoLevel222(day);
+  let mon = id.team[id.team.length - 1];
+  const alerted = !!(X && X.alerted153 && id.key &&
+    X.alerted153[id.key]) || !!(X && X.pending153 === id.key);
+  if(opts.replaceSpecies || (!alerted && !id.defeated)){
+    const theme = (X && X.themeType) ||
+      (SPECIES[mon.sp] && SPECIES[mon.sp].tipi[0]);
+    const sp = theme && colossoSpecies222(theme, level,
+      (G && G.warSeed) + "|" + day + "|" + (id.key || theme));
+    if(sp && String(sp.key) !== String(mon.sp)){
+      const fresh = createMon(sp.key, level, {alpha:true});
+      fresh.uid = mon.uid;
+      mon = fresh;
+    }
+  }
+  mon.level = level;
+  mon.alpha = true;
+  mon.colosso160 = true;
+  mon.ivs = [21, 21, 21, 21, 21, 21];
+  const sp = SPECIES[mon.sp];
+  mon.evs = [84, 0, 21, 0, 21, 42];
+  if(sp.stats[3] > sp.stats[1]) mon.evs[3] = 84;
+  else mon.evs[1] = 84;
+  mon.held = null;
+  mon.status = null;
+  softenColossoMoves222(mon);
+  mon.hp = statsOf(mon)[0];
+  id.team = [mon];
+  id.name = sp.nome;
+  id.cls = "Colosso";
+  id.title = "Colosso";
+  id.faction = null;
+  id.alliance = null;
+  id.colosso160 = true;
+  id.dialogue = id.exitGuard159
+    ? "«Presidio dell'uscita: un Colosso " + sp.nome +
+      " senza fazione. Oltre lui, la porta. Non puoi aggirarlo " +
+      "né ritirarti: affrontarlo è obbligatorio.»"
+    : "«Un Colosso " + sp.nome + " senza fazione: un super " +
+      "Pokémon primordiale. Ti ha avvistato: affrontarlo è " +
+      "obbligatorio!»";
+  id.v222tuned = true;
+  id.colosso222 = {level:level, heals:colossoHeals222(day)};
+  return id;
+}
+const _identity222 = identity153;
+identity153 = function(kind, floor, x, y){
+  const id = _identity222(kind, floor, x, y);
+  return kind === "boss" ? tuneColosso222(id) : id;
+};
+const _dialogue222 = dialogue153;
+dialogue153 = function(id){
+  if(id && id.kind === "boss") tuneColosso222(id);
+  const out = _dialogue222(id);
+  try{
+    const el = document.getElementById("modal");
+    if(el && id && id.kind === "boss" && el.innerHTML)
+      el.innerHTML = el.innerHTML.replace(
+        "PS e statistiche da Colosso",
+        "PS da Colosso, ma sotto metà PS si affatica " +
+        "(Velocità -1)");
+  }catch(e){}
+  return out;
+};
+const _fight222 = fight153;
+fight153 = function(){
+  const id = X && X.pending153 && X.identities153 &&
+    X.identities153[X.pending153];
+  if(id && id.kind === "boss") tuneColosso222(id);
+  const out = _fight222();
+  if(B && B.kind === "boss"){
+    const heals = colossoHeals222(G ? G.day : 1);
+    B.enemyHeals = heals;
+    B.healsLeft = heals;
+    B.colosso222 = true;
+    B.colossoPhase222 = false;
+  }
+  return out;
+};
+// Fase affaticata: niente furia, sotto meta' PS perde slancio.
+const _aiChooseAction222 = aiChooseAction;
+aiChooseAction = function(actor, targets){
+  if(B && B.kind === "boss" && actor && actor.side === "foe" &&
+     actor.mon && actor.mon.colosso160 && !B.colossoPhase222 &&
+     actor.mon.hp > 0 &&
+     actor.mon.hp <= Math.floor(maxHp(actor.mon) / 2)){
+    B.colossoPhase222 = true;
+    actor.stages = actor.stages ||
+      {atk:0, def:0, spa:0, spd:0, spe:0, acc:0, eva:0};
+    for(const k of ["spe"])
+      actor.stages[k] = clamp((actor.stages[k] || 0) - 1, -6, 6);
+    B.log.push("👹 Il Colosso è affaticato: la Velocità " +
+      "cala di 1 grado!");
+  }
+  return _aiChooseAction222(actor, targets);
+};
+// Premi proporzionati: punti e denaro x0,8. Il generico boss
+// da 50 pt resta soppresso dalla v2.21 (niente triplo conteggio).
+let _colossoReward222 = false;
+function colossoRewardScale222(n){
+  return Math.max(1, Math.round(n * COLOSSO222.rewardMult));
+}
+const _addWarPoints222 = addWarPoints;
+addWarPoints = function(n, reason){
+  if(B && B.kind === "boss" && n > 0 &&
+     /colosso|presidio/i.test(String(reason || "")))
+    n = colossoRewardScale222(n);
+  return _addWarPoints222(n, reason);
+};
+const _addMoney222 = addMoney;
+addMoney = function(n){
+  if(_colossoReward222 && B && B.kind === "boss" && n > 0)
+    n = colossoRewardScale222(n);
+  return _addMoney222(n);
+};
+function scaleColossoLog222(line){
+  const scaleNum = s =>
+    String(colossoRewardScale222(
+      parseInt(String(s).replace(/\./g, ""), 10) || 0));
+  return String(line)
+    .replace(/\+(\d[\d.]*)/g, (m, num) => "+" + scaleNum(num))
+    .replace(/Guadagni (\d[\d.]*)/g,
+      (m, num) => "Guadagni " + scaleNum(num));
+}
+const _winBattle222 = winBattle;
+winBattle = function(){
+  const isColosso = !!(B && B.kind === "boss" && B.v153);
+  const logStart = B && B.log ? B.log.length : 0;
+  _colossoReward222 = isColosso;
+  try{ return _winBattle222(); }
+  finally{
+    _colossoReward222 = false;
+    if(isColosso && B && B.log)
+      for(let i = logStart; i < B.log.length; i++)
+        if(/colosso|presidio/i.test(String(B.log[i])))
+          B.log[i] = scaleColossoLog222(B.log[i]);
+  }
+};
+
+
+// =====================================================================
+// PATCH_V223_PRIVATE — Rimozione totale sorprese visibili dungeon v2.21.
+// Solo APK privato per Matteo: server/web/GitHub/Render non toccati.
+// Restano eventi canonici v2.21, punti riequilibrati e Colossi v2.22.
+// I salvataggi v2.21/v2.22 con surprises221 vengono ripuliti in modo
+// compatibile: il dungeon corrente resta identico, senza badge/modali.
+// =====================================================================
+const PATCH_V223_PRIVATE = true;
+function stripSurprises223(d){
+  if(!d || typeof d !== "object") return d;
+  if(Object.prototype.hasOwnProperty.call(d,"surprises221"))
+    delete d.surprises221;
+  if(Array.isArray(d.log))
+    d.log = d.log.filter(function(line){
+      return !/Segnali canonici nel dungeon|sorprese visibili sulla mappa/i
+        .test(String(line));
+    });
+  return d;
+}
+const _ensureDungeon223 = ensureDungeonV112;
+ensureDungeonV112 = function(d){
+  const out = _ensureDungeon223(d);
+  stripSurprises223(d);
+  return out;
+};
+const _generateDungeon223 = generateDungeon;
+generateDungeon = function(day){
+  return stripSurprises223(_generateDungeon223(day));
+};
+try{
+  if(typeof window !== "undefined"){
+    delete window._surprise221;
+    delete window._surpriseButtons221;
+  }
+  if(typeof X !== "undefined" && X) stripSurprises223(X);
+  if(typeof G !== "undefined" && G && G.dungeon)
+    stripSurprises223(G.dungeon);
+}catch(e){}
+// Manuale: resta la spiegazione punti v2.21, nessuna sorpresa dungeon.
+try{
+  const sec223 = MANUAL176.find(x=>x.id==="dungeon"||x.id==="esplora") ||
+    MANUAL176[0];
+  if(sec223 && !sec223.body.includes("rendimento decrescente"))
+    sec223.body += "<li><b>Punti:</b> le fonti ripetibili giornaliere " +
+      "hanno rendimento decrescente (primi 100 pt pieni, poi meta', " +
+      "poi un quarto) e tetti morbidi per categoria; boss, missioni, " +
+      "uscita e torneo restano pieni. Gli NPC forti guadagnano di piu' " +
+      "per merito, senza aiuti nascosti legati al tuo punteggio.</li>";
+}catch(e){}
+
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
