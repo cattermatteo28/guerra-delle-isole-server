@@ -1,0 +1,30 @@
+name: Extract v2.02
+on:
+  push:
+    paths:
+      - 'incoming/guerra-delle-isole-server-online-v202.zip'
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract server package
+        run: |
+          set -e
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          unzip -o incoming/guerra-delle-isole-server-online-v202.zip -d /tmp/pkg
+          SRC=$(find /tmp/pkg -maxdepth 2 -name server.js -printf '%h\n' | head -1)
+          echo "SRC=$SRC"; ls -la "$SRC"
+          rm -rf public
+          cp -a "$SRC"/. .
+          rm -rf incoming .github/workflows/extract-v202.yml
+          ls -la; ls public
+      - name: Commit extracted server
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "v2.02: server e asset completi"
+          git push
