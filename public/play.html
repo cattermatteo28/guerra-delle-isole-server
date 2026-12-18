@@ -27307,7 +27307,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.95";
+const APP_VERSION_155 = "1.96";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -28300,11 +28300,11 @@ identity153 = function(kind, floor, x, y){
   id.faction = null; id.alliance = null; id.colosso160 = true;
   id.dialogue = "«Un Colosso " + name + " senza fazione: un " +
     "super Pokémon primordiale, un Alpha oltre ogni misura. " +
-    "Puoi aggirarlo… o provare a domarlo in battaglia!»";
+    "Ti ha avvistato: affrontarlo è obbligatorio!»";
   if(id.exitGuard159)
     id.dialogue = "«Presidio dell'uscita: un Colosso " + name +
-      " senza fazione. Oltre lui, la porta. Puoi prepararti e " +
-      "tornare, o cercare un'altra strada.»";
+      " senza fazione. Oltre lui, la porta. Non puoi aggirarlo " +
+      "né ritirarti: affrontarlo è obbligatorio.»";
   return id;
 };
 // Dialogo dedicato: niente fazione/alleanza, preview singola.
@@ -28327,9 +28327,7 @@ dialogue153 = function(id){
     " sconfitte</b>.<br>Ricompensa rara garantita: punti, denaro, " +
     "bottino raro e mappa del piano.</p></div>" +
     '<div class="grid"><button class="btn-acc" ' +
-    'onclick="fight153()">⚔️ Affronta il Colosso!</button>' +
-    '<button class="btn-ghost" onclick="prepare153()">' +
-    "🎒 Aggiralo / preparati e torna</button></div>");
+    'onclick="fight153()">⚔️ Affronta il Colosso!</button></div>');
   saveGame(true);
 };
 // Ricompensa extra Colosso una sola volta.
@@ -31874,7 +31872,7 @@ const MANUAL176 = [
   "<li>18 dungeon tematici, nebbia di guerra, più piani andando avanti nella guerra. L'uscita è sull'ultimo piano, in posizione casuale, e circa l'80% delle volte è guardata da un allenatore statico <b>oppure</b> da un Colosso, mai entrambi.</li>" +
   "<li>La fonte curativa <b>non è garantita</b> (circa metà dei dungeon). Accampamenti alleati danno supporto, quelli nemici rischio e bottino. Gli eventi casuali non hanno un'opzione gratis per ignorarli: ogni scelta ha costi e rischi mostrati.</li>" +
   "<li>Allenatori statici: se entri nella loro linea di vista (2 caselle) la <b>sfida è obbligatoria</b>, la squadra avversaria è segreta e vedi lo stemma della sua alleanza. Anche i rivali vaganti nemici sfidano obbligatoriamente; gli alleati sono una scelta.</li>" +
-  "<li>Il <b>Colosso</b> è un super-Pokémon senza fazione, tipo Alfa potenziato, presente in circa il 20% dei dungeon: aggirabile, ma ricco se sconfitto.</li>" +
+  "<li>Il <b>Colosso</b> è un super-Pokémon senza fazione, tipo Alfa potenziato, presente in circa il 20% dei dungeon: al contatto la sfida è obbligatoria (niente aggiramento, ritirata, fuga o resa), ma è ricco se sconfitto.</li>" +
   "<li>Online il dungeon è condiviso (stessa mappa del giorno) in stanze parallele da massimo <b>4 giocatori reali</b>, nebbia personale, timer dungeon scelto dal creatore.</li>"},
  {id:"battaglie", icon:"💥", title:"Battaglie: regole canoniche", body:
   "<li>Turni canonici: priorità, Velocità e Distortozona decidono l'ordine; <b>cambiare Pokémon o usare uno strumento consuma l'azione</b> del turno. Le mosse vietate in quel momento sono grigie con il motivo; se nessuna mossa è selezionabile parte Scontro.</li>" +
@@ -34395,11 +34393,11 @@ function normalizeColosso195(id){
   }
   id.dialogue = id.exitGuard159
     ? "«Presidio dell'uscita: un Colosso " + sp +
-      " senza fazione. Oltre lui, la porta. Puoi prepararti e " +
-      "tornare, o cercare un'altra strada.»"
+      " senza fazione. Oltre lui, la porta. Non puoi aggirarlo " +
+      "né ritirarti: affrontarlo è obbligatorio.»"
     : "«Un Colosso " + sp + " senza fazione: un super Pokémon " +
-      "primordiale, un Alpha oltre ogni misura. Puoi aggirarlo… " +
-      "o provare a domarlo in battaglia!»";
+      "primordiale, un Alpha oltre ogni misura. Ti ha " +
+      "avvistato: affrontarlo è obbligatorio!»";
   return id;
 }
 const _identity195 = identity153;
@@ -34425,6 +34423,172 @@ winBattle = function(){
 const _record195 = record153;
 record153 = function(id){
   return _record195(normalizeColosso195(id));
+};
+
+
+// PATCH_V196 — Colosso obbligatorio al contatto (include v1.95).
+// Niente pulsante di aggiramento/preparazione: la modale ha
+// un solo pulsante, "Affronta il Colosso!". Chiusura modale,
+// preparazione, movimento, navigazione e ritirata dal dungeon sono
+// bloccati mentre il Colosso è in attesa; in battaglia fuga e resa
+// sono bloccate. Il contatto cardinale col presidio (anche se già
+// avvistato in un salvataggio precedente) riapre subito la modale,
+// e non si può entrare in uscita/scale adiacenti al Colosso per
+// saltarlo. Timer online rimandato finché la sfida non è risolta.
+const PATCH_V196 = true;
+function pendingColosso196(){
+  if(!X || !X.pending153 || !X.identities153) return null;
+  const id = X.identities153[X.pending153];
+  return id && id.kind === "boss" && !id.defeated ? id : null;
+}
+function teamAlive196(){
+  return !!(G && G.team && G.team.some(m=>m.hp > 0));
+}
+function colossoMandatory196(){
+  const id = pendingColosso196();
+  return !!(id && teamAlive196());
+}
+function bossIdentityAt196(x, y){
+  if(!X || !X.grid || !X.grid[y] || !X.grid[y][x] ||
+     X.grid[y][x].t !== "boss") return null;
+  ensureDungeon153(X);
+  const id = identity153("boss", X.floor, x, y);
+  return id && !id.defeated ? id : null;
+}
+function adjacentColosso196(x, y){
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+  for(const d of dirs){
+    const id = bossIdentityAt196(x + d[0], y + d[1]);
+    if(id) return id;
+  }
+  return null;
+}
+function mandatoryToast196(){
+  const id = pendingColosso196();
+  toast("👹 Colosso " + (id ? id.name : "") +
+    ": sfida obbligatoria, premi Affronta il Colosso!");
+}
+// Dialogo Colosso: unico pulsante Affronta il Colosso.
+const _dialogue196 = dialogue153;
+dialogue153 = function(id){
+  if(!id || id.kind !== "boss") return _dialogue196(id);
+  if(!X || B) return;
+  normalizeColosso195(id);
+  ensureDungeon153(X);
+  X.pending153 = id.key; X.alerted153[id.key] = true;
+  const rec = record153(id);
+  const m = id.team[0];
+  showModal('<div class="center"><div style="font-size:52px">👹</div>' +
+    "<h2>Colosso " + esc(id.name) + "</h2>" +
+    "<p><b>Nessuna fazione, nessuna alleanza.</b> Un super Pokémon " +
+    "raro (20% dei dungeon), tipo Alpha potenziato.</p>" +
+    "<p><i>" + esc(id.dialogue) + "</i></p>" +
+    '<p class="small">Avvistato: <b>α ' + esc(SPECIES[m.sp].nome) +
+    " Lv." + m.level + "</b> · PS e statistiche da Colosso.<br>" +
+    "Bilancio: <b>" + rec.wins + " vittorie, " + rec.losses +
+    " sconfitte</b>.<br>Ricompensa rara garantita: punti, denaro, " +
+    "bottino raro e mappa del piano.<br>" +
+    "<b>Sfida obbligatoria: non puoi aggirarlo, ritirarti, " +
+    "fuggire o arrenderti.</b></p></div>" +
+    '<div class="grid"><button class="btn-acc" ' +
+    'onclick="fight153()">⚔️ Affronta il Colosso!</button></div>');
+  saveGame(true);
+};
+// Niente preparazione/aggiramento, chiusura o navigazione via.
+const _prepare196 = prepare153;
+prepare153 = function(){
+  if(colossoMandatory196()){ mandatoryToast196(); return; }
+  return _prepare196();
+};
+const _closeModal196 = closeModal;
+closeModal = function(){
+  if(!B && colossoMandatory196()){ mandatoryToast196(); return; }
+  return _closeModal196();
+};
+const _go196 = go;
+go = function(target){
+  if(!B && colossoMandatory196() && target !== "esplora"){
+    mandatoryToast196(); return;
+  }
+  return _go196(target);
+};
+const _movePlayer196 = movePlayer;
+movePlayer = function(dx, dy){
+  if(colossoMandatory196()){ mandatoryToast196(); return; }
+  if(screen === "esplora" && X && !B){
+    const nx = X.px + dx, ny = X.py + dy;
+    const cell = X.grid && X.grid[ny] && X.grid[ny][nx];
+    if(cell && cell.t !== "wall" &&
+       (cell.t === "exit" || cell.t === "stairsDown" ||
+        cell.t === "stairsUp")){
+      const id = adjacentColosso196(nx, ny);
+      if(id){
+        toast("👹 Colosso " + id.name +
+          " presidia il passaggio: sfida obbligatoria!");
+        dialogue153(id);
+        return;
+      }
+    }
+  }
+  return _movePlayer196(dx, dy);
+};
+// Contatto cardinale: anche se gia avvistato/preparato in passato,
+// il Colosso riapre la modale obbligatoria (allenatore invariato).
+const _sightCheck196 = sightCheck153;
+sightCheck153 = function(){
+  if(!X || B || screen !== "esplora") return;
+  if(window._eventMandatory119) return;
+  if(X.campPending120 || X.pending153) return;
+  ensureDungeon153(X);
+  const id = adjacentColosso196(X.px, X.py);
+  if(id){
+    toast("👹 Colosso " + id.name + " ti ha avvistato!");
+    dialogue153(id);
+    return;
+  }
+  return _sightCheck196();
+};
+// Niente ritirata dal dungeon col Colosso in attesa/in battaglia.
+const _retreat196 = retreatExploration;
+retreatExploration = function(){
+  if(colossoMandatory196() || (B && B.kind === "boss")){
+    mandatoryToast196(); return;
+  }
+  return _retreat196();
+};
+// Timer online: rimandato finche la sfida obbligatoria e aperta.
+const _expireTimer196 = expireTimer140;
+expireTimer140 = function(){
+  if(colossoMandatory196()){
+    timerExpired140 = true;
+    return;
+  }
+  return _expireTimer196();
+};
+// In battaglia: niente fuga, niente resa (nemmeno via funzioni).
+const _tryFlee196 = tryFlee;
+tryFlee = function(){
+  if(B && B.kind === "boss"){
+    toast("👹 Dal Colosso non si fugge: sfida obbligatoria!");
+    return;
+  }
+  return _tryFlee196();
+};
+const _surrender196 = surrenderBattle;
+surrenderBattle = function(){
+  if(B && B.kind === "boss" && !B.over){
+    toast("👹 Al Colosso non ci si arrende: sfida obbligatoria!");
+    return;
+  }
+  return _surrender196();
+};
+const _resolveTurn196 = resolveTurn;
+resolveTurn = function(action){
+  if(B && B.kind === "boss" && action && action.type === "flee"){
+    toast("👹 Dal Colosso non si fugge: sfida obbligatoria!");
+    return;
+  }
+  return _resolveTurn196(action);
 };
 
 // ---------- AVVIO ----------
