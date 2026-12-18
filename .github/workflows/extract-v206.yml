@@ -1,0 +1,42 @@
+name: Extract v206
+on:
+  push:
+    paths:
+      - 'incoming/guerra-delle-isole-server-online-v206.zip'
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract server zip
+        run: |
+          set -e
+          mkdir -p /tmp/pkg
+          unzip -o incoming/guerra-delle-isole-server-online-v206.zip -d /tmp/pkg
+          find /tmp/pkg -maxdepth 2 -type f | head -50
+          SERVER_JS=$(find /tmp/pkg -maxdepth 2 -name server.js | head -1)
+          test -n "$SERVER_JS"
+          SRC=$(dirname "$SERVER_JS")
+          echo "SRC=$SRC"
+          echo "Asset nello zip: $(find "$SRC/public" -type f | wc -l)"
+          for d in ui178 ui187 ui188 ui191 ui203 ui204 ui206; do test -d "$SRC/public/$d"; echo "OK $d: $(find "$SRC/public/$d" -type f | wc -l) file"; done
+          cp -a "$SRC"/. .
+          echo "Asset totali in public: $(find public -type f | wc -l)"
+          rm -rf incoming .github/workflows/extract-v206.yml
+          ls -la
+          ls public
+      - name: Verify
+        run: |
+          node --check server.js
+          grep -n '2.06' server.js | head -20
+          ls -la public
+          git status --short | head -100
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'v2.06: server e asset completi'
+          git push
