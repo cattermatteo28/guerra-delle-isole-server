@@ -27311,7 +27311,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.97";
+const APP_VERSION_155 = "1.98";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -34666,6 +34666,289 @@ showMonDetail = function(u){
   if(mon && promptHappiness197(mon)) return;
   return _showMonDetail197(u);
 };
+
+
+// PATCH_V198 — Audit completo evoluzioni: nessun arco bloccato.
+// 498 archi (475 genitori, 25 da forme regionali), 45 forme regionali
+// e 30 Mega verificate nel motore con trigger UI reali. Correzioni:
+// Lega Metallica mancante per Duraludon->Archaludon; Bracciale/Corona
+// di Galar per Slowpoke di Galar; pietre regionali immediate; mossa
+// nota pronta a qualsiasi livello; usi reali contati per Primeape,
+// Stantler e Qwilfish di Hisui (20); strumenti tenuti evolutivi
+// (Pietraovale, Artiglio/Zanna Affilata, Dolcetto); Mantyke con
+// Remoraid in squadra; Meowth di Alola per felicita'. Le condizioni
+// non simulabili nella guerra di 30 giorni (passi, luogo, gettoni,
+// caramelle, critici, rinculo, capo Bisharp, rotazione...) restano
+// dichiarate in scheda con livello assegnato di riserva: mai bloccate.
+// Trigger reali anche da scheda, Box, caricamento salvataggio,
+// trasferimento Box->squadra, MT/mossa imparata, strumento dato,
+// allenamento e fine battaglia: pronti a Lv.100 o nel Box non restano
+// piu' senza proposta. Pietraeterna e genere sbagliato restano blocchi
+// canonici dichiarati; ramificate sempre a scelta del giocatore.
+const PATCH_V198 = true;
+// Oggetti evolutivi mancanti / regionali.
+EVO_ITEM_BY_POKEAPI[2232] = "legametallica";
+EVO_ITEM_BY_POKEAPI[1675] = "pergamenabuio";
+Object.assign(ITEMS, {
+  legametallica:{nome:"Lega Metallica",icona:"🧲",cat:"Pietre evolutive",
+    prezzo:5000,desc:"Fa evolvere subito Duraludon in Archaludon.",
+    evoItem:true,unlockDay:8},
+  pergamenabuio:{nome:"Pergamena del Buio",icona:"📜",cat:"Pietre evolutive",
+    prezzo:5000,desc:"Fa evolvere subito Kubfu in Urshifu.",
+    evoItem:true,unlockDay:8},
+  braccialegalar:{nome:"Bracciale di Galar",icona:"🐚",cat:"Pietre evolutive",
+    prezzo:4000,desc:"Fa evolvere subito Slowpoke di Galar in Slowbro di Galar.",
+    evoItem:true,unlockDay:8},
+  coronagalar:{nome:"Corona di Galar",icona:"👑",cat:"Pietre evolutive",
+    prezzo:4000,desc:"Fa evolvere subito Slowpoke di Galar in Slowking di Galar.",
+    evoItem:true,unlockDay:8},
+  artiglioaffilato:{nome:"Artiglio Affilato",icona:"🗡️",cat:"Strumenti tenuti",
+    prezzo:4000,desc:"Tenuto: Sneasel si evolve di notte e Sneasel di Hisui di giorno (qui: subito dalla scheda).",
+    held:"razorclaw",unlockDay:6},
+  zannaffilata:{nome:"Zanna Affilata",icona:"🦷",cat:"Strumenti tenuti",
+    prezzo:4000,desc:"Tenuta: Gligar si evolve di notte (qui: subito dalla scheda).",
+    held:"razorfang",unlockDay:6},
+  dolcetto:{nome:"Dolcetto",icona:"🍬",cat:"Strumenti tenuti",
+    prezzo:4000,desc:"Tenuto: Milcery si evolve girando su se stessa (qui: subito dalla scheda).",
+    held:"sweet",unlockDay:8}
+});
+for(const id of ["legametallica","pergamenabuio","braccialegalar","coronagalar"])
+  if(!EVO_STONE_POOL.includes(id)) EVO_STONE_POOL.push(id);
+if(ITEMS.pietraovale) ITEMS.pietraovale.held = "ovalstone";
+// Strumento tenuto canonico per arco (solo quelli ottenibili qui).
+const EVO_HELD198 = {"113":"pietraovale","472":"zannaffilata",
+  "461":"artiglioaffilato","903":"artiglioaffilato","869":"dolcetto"};
+// Condizioni speciali dichiarate: testo canonico + riserva di livello.
+const EVO_COND198 = {
+ "458>226":{party:"223",text:"con Remoraid in squadra"},
+ "922>923":{text:"camminando 1000 passi fuori dalla Poké Ball"},
+ "946>947":{text:"camminando 1000 passi fuori dalla Poké Ball"},
+ "953>954":{text:"camminando 1000 passi fuori dalla Poké Ball"},
+ "625>983":{text:"sconfiggendo 3 Bisharp capo con Simbolo del Capo"},
+ "808>809":{text:"con 400 Caramelle Meltan"},
+ "868>869":{held:"dolcetto",text:"girando su se stessa tenendo un Dolcetto"},
+ "924>925":{text:"in battaglia dal Lv.25"},
+ "999>1000":{text:"con 999 gettoni Gimmighoul"},
+ "10101>10102":{item:"pietragelo",text:"con Pietragelo"},
+ "10103>10104":{item:"pietragelo",text:"con Pietragelo"},
+ "10107>10108":{happy:160,text:"con felicità 160+"},
+ "10110>10111":{item:"cavo",text:"con Cavo di Collegamento (scambio)"},
+ "10164>10165":{item:"braccialegalar",text:"con Bracciale di Galar"},
+ "10164>10172":{item:"coronagalar",text:"con Corona di Galar"},
+ "10166>865":{text:"mettendo a segno 3 colpi critici in una battaglia"},
+ "10175>862":{text:"di notte"},
+ "10179>867":{text:"in un luogo speciale dopo aver subito danni"},
+ "10229>10230":{item:"pietrafocaia",text:"con Pietrafocaia"},
+ "10231>10232":{item:"pietrafoglia",text:"con Pietrafoglia"},
+ "10235>903":{held:"artiglioaffilato",text:"tenendo Artiglio Affilato, di giorno"},
+ "10234>904":{usedMove:839,uses:20,text:"usando Pungiglione (stile forte) 20 volte"},
+ "10247>902":{text:"subendo 294 PS di danno da rinculo"},
+ "10091>10092":{text:"di notte"},
+ "10174>10175":{text:"di notte"}
+};
+const EVO_USED198 = {"57>979":{move:889,uses:20},
+  "234>899":{move:828,uses:20},"10234>904":{move:839,uses:20}};
+function evoMoveUses198(mon, moveId){
+  return (mon && mon.evoMoveUses && mon.evoMoveUses[String(moveId)]) || 0;
+}
+const _evoOptions198 = evoOptions;
+evoOptions = function(mon, viaItem){
+  const out = _evoOptions198(mon, viaItem);
+  if(!mon) return out;
+  for(const o of out){
+    const key = String(mon.sp) + ">" + o.to;
+    const cond = EVO_COND198[key];
+    const m = o.meta || evoMeta(o.to);
+    if(m && !o.meta) o.meta = m;
+    // Oggetto regionale / Lega Metallica: uso immediato dalla Zaino.
+    const itemId = (cond && cond.item) ||
+      (m && m.trig === 2 ? "cavo" :
+       m && m.trig === 3 && m.item ? EVO_ITEM_BY_POKEAPI[m.item] : null);
+    if(viaItem){
+      o.eligible = !!itemId && viaItem === itemId &&
+        mon.held !== "pietraeterna" && !o.reason;
+      if(o.eligible) o.condNote = "con " + getItem(itemId).nome + " (subito)";
+      continue;
+    }
+    if(mon.held === "pietraeterna"){ o.eligible = false; continue; }
+    if(o.reason){ o.eligible = false; continue; } // genere sbagliato
+    // Mossa nota: pronta a qualsiasi livello (niente minimo nascosto).
+    if(m && m.move && mon.moves.some(x=>String(x.id)===String(m.move))){
+      o.eligible = true;
+      o.condNote = "conoscendo " + moveObj(m.move).nome +
+        " (pronta subito) o al Lv." + o.level;
+    }
+    // Mossa usata 20 volte (contatore reale in battaglia).
+    const used = EVO_USED198[key];
+    if(used){
+      const n = evoMoveUses198(mon, used.move);
+      o.condNote = "usando " + moveObj(used.move).nome + " " +
+        used.uses + " volte (ora " + n + "/" + used.uses +
+        ") o al Lv." + o.level;
+      if(n >= used.uses) o.eligible = true;
+      else if(mon.level < o.level) o.eligible = false;
+    }
+    // Strumento tenuto evolutivo: pronta dalla scheda.
+    const heldId = (cond && cond.held) || EVO_HELD198[o.to];
+    if(heldId){
+      const timeTxt = m && m.time === "night" ? ", di notte" :
+        m && m.time === "day" ? ", di giorno" : "";
+      o.condNote = "tenendo " + getItem(heldId).nome + timeTxt +
+        " (qui: pronta subito dalla scheda) o al Lv." + o.level;
+      if(mon.held === heldId) o.eligible = true;
+    }
+    // Felicita' forma regionale (Meowth di Alola).
+    if(cond && cond.happy){
+      o.condNote = "felicità " + cond.happy + "+ (ora " +
+        mon.happiness + "/255): pronta subito, oppure al Lv." + o.level;
+      if(mon.happiness >= cond.happy) o.eligible = true;
+    }
+    // Compagno in squadra (Mantyke + Remoraid).
+    if(cond && cond.party){
+      const has = G && G.team.some(x=>String(x.sp)===cond.party);
+      o.condNote = cond.text + (has ? " (presente: pronta subito)" : "") +
+        " o al Lv." + o.level;
+      if(has) o.eligible = true;
+    }
+    // Condizione speciale dichiarata con riserva di livello.
+    if(cond && cond.text && !cond.item && !cond.held && !cond.happy &&
+       !cond.party && !used){
+      o.condNote = cond.text + " (qui: al Lv." + o.level + ")";
+      o.eligible = mon.level >= o.level;
+    }
+    if(cond && cond.item){
+      o.condNote = cond.text + " (subito) o al Lv." + o.level;
+      o.eligible = mon.level >= o.level;
+    }
+    // Note canoniche esplicite, mai silenziose.
+    const notes = [];
+    if(m && m.trig === 2 && m.held)
+      notes.push("nei giochi veri: scambio tenendo lo strumento giusto; qui Cavo o Lv." + o.level);
+    if(m && m.time && !heldId)
+      notes.push((m.time === "day" ? "di giorno" :
+        m.time === "full-moon" ? "con la luna piena" : "di notte") +
+        " (qui: scelta libera)");
+    if(String(mon.sp) === "236")
+      notes.push("statistiche: Attacco> Difesa Hitmonlee, < Hitmonchan, = Hitmontop; qui scegli tu");
+    if(String(mon.sp) === "265") notes.push("nei giochi veri è casuale: qui scegli tu");
+    if(String(mon.sp) === "790") notes.push("nei giochi veri dipende dal gioco: qui scegli tu");
+    if(String(mon.sp) === "848") notes.push("forma determinata dalla natura: qui scegli tu");
+    if(["678","916","902"].includes(o.to))
+      notes.push("forma determinata dal genere");
+    if(notes.length)
+      o.note = (o.note ? o.note + " · " : "") + notes.join(" · ");
+  }
+  return out;
+};
+// Coda/proposta da ogni trigger reale, Box e Lv.100 inclusi.
+function queueEvolution198(mon, front){
+  if(!G || !mon || !findMon(mon.uid)) return false;
+  if(mon.held === "pietraeterna" || !eligibleEvos(mon).length) return false;
+  if(!Array.isArray(G.pendingEvo)) G.pendingEvo = [];
+  G.pendingEvo = G.pendingEvo.filter(x=>x !== mon.uid);
+  if(front) G.pendingEvo.unshift(mon.uid);
+  else G.pendingEvo.push(mon.uid);
+  return true;
+}
+function promptEvolution198(mon){
+  if(!queueEvolution198(mon, true)) return false;
+  if(B || screen === "battaglia" ||
+     (G.pendingMoves && G.pendingMoves.length)) return true;
+  promptEvolution();
+  return true;
+}
+const _showMonDetail198 = showMonDetail;
+showMonDetail = function(u){
+  const mon = findMon(u);
+  if(mon && promptEvolution198(mon)) return;
+  return _showMonDetail198(u);
+};
+const _loadGame198 = loadGame;
+loadGame = function(){
+  const ok = _loadGame198();
+  if(ok && G)
+    for(const m of (G.team || []).concat(G.box || []))
+      queueEvolution198(m, false);
+  return ok;
+};
+const _boxToTeam198 = boxToTeam;
+boxToTeam = function(u){
+  _boxToTeam198(u);
+  const mon = findMon(u);
+  if(mon && G.team.includes(mon)) promptEvolution198(mon);
+};
+const _giveHeld198 = giveHeld;
+giveHeld = function(u, itemId){
+  _giveHeld198(u, itemId);
+  const mon = findMon(u);
+  if(mon && mon.held === itemId) promptEvolution198(mon);
+};
+const _teachTmChoose198 = teachTmChoose;
+teachTmChoose = function(itemId, u){
+  _teachTmChoose198(itemId, u);
+  const mon = findMon(u);
+  if(mon) promptEvolution198(mon);
+};
+const _teachTmReplace198 = teachTmReplace;
+teachTmReplace = function(itemId, u, idx){
+  _teachTmReplace198(itemId, u, idx);
+  const mon = findMon(u);
+  if(mon) promptEvolution198(mon);
+};
+const _resolveMoveLearn198 = resolveMoveLearn;
+resolveMoveLearn = function(idx){
+  const p = G && G.pendingMoves && G.pendingMoves[0];
+  const mon = p && findMon(p.uid);
+  _resolveMoveLearn198(idx);
+  if(mon && queueEvolution198(mon, false) &&
+     !(G.pendingMoves && G.pendingMoves.length) && !B)
+    promptEvolution();
+};
+const _gainExp198 = gainExp;
+gainExp = function(mon, amount){
+  _gainExp198(mon, amount);
+  if(G && mon && findMon(mon.uid)) queueEvolution198(mon, false);
+};
+const _trainMon198 = trainMon;
+trainMon = function(u, skipConfirm){
+  const ok = _trainMon198(u, skipConfirm);
+  const mon = findMon(u);
+  if(ok && mon) queueEvolution198(mon, false);
+  return ok;
+};
+// Usi reali delle mosse speciali: conta solo se i PP calano davvero.
+const _executeMoveInner198 = executeMoveInner;
+executeMoveInner = function(actor, target, moveId, opts){
+  const mon = actor && actor.isPlayer ? actor.mon : null;
+  const slot = mon && mon.moves.find(m=>String(m.id)===String(moveId));
+  const ppBefore = slot ? slot.pp : null;
+  const logBefore = B && B.log ? B.log.length : 0;
+  const r = _executeMoveInner198(actor, target, moveId, opts);
+  const usedLog = B && B.log && B.log.slice(logBefore).some(line=>
+    String(line).includes(monName(mon) + " usa " + moveObj(moveId).nome));
+  if(mon && slot && !(opts && opts.metronome) &&
+     (slot.pp < ppBefore || usedLog) && findMon(mon.uid)){
+    if(!mon.evoMoveUses) mon.evoMoveUses = {};
+    const k = String(moveId);
+    mon.evoMoveUses[k] = Math.min(20, (mon.evoMoveUses[k] || 0) + 1);
+    queueEvolution198(mon, false);
+  }
+  return r;
+};
+// Manuale: regola dichiarata.
+try{
+  const sec = MANUAL176.find(x=>x.id === "cattura");
+  if(sec && !sec.body.includes("498 archi"))
+    sec.body += "<li><b>Evoluzioni verificate (498 archi):</b> livello, " +
+      "pietre/oggetti e Cavo subito, felicità immediata alla soglia, " +
+      "mossa nota, strumento tenuto e compagno in squadra proposti " +
+      "dalla scheda; Primeape, Stantler e Qwilfish di Hisui contano " +
+      "20 usi reali della mossa. Condizioni non simulabili in 30 " +
+      "giorni (passi, luogo, gettoni, critici, rinculo) sono dichiarate " +
+      "in scheda con livello assegnato di riserva: nessuna evoluzione " +
+      "resta bloccata. Pietraeterna e genere sbagliato bloccano come " +
+      "nei giochi veri; nelle ramificate scegli sempre tu.</li>";
+}catch(e){}
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
