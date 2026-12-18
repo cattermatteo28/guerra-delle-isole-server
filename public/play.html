@@ -10326,7 +10326,7 @@ executeMoveInner = function(actor,target,moveId,opts){
   // Schiamazzo sveglia tutti
   if(moveId==="253"){
     for(const c of B.allies.concat(B.foes))
-      if(c.mon.status==="sonno") curePrimary111(c,"🔊 Schiamazzo sveglia "+monName(c.mon)+"!");
+      if(c.mon.status==="sonno") curePrimary111(c,"🔊 Baraonda sveglia "+monName(c.mon)+"!");
   }
 };
 // Il canAct interno (v1.7) non deve ritirare paralisi/tentennamento:
@@ -27311,7 +27311,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "2.00";
+const APP_VERSION_155 = "2.01";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -35668,6 +35668,204 @@ loadGame = function(){
     if(B) repairBattleState200();
   }
   return ok;
+};
+
+
+// PATCH_V201 — Audit canonico Riposo / sonno.
+// Screenshot Snorlax: Riposo, Sbadiglio ripetuto mentre dorme,
+// Russare ripetuto e Ripeti su Russare. Discrepanze corrette:
+// 1) Russare/Sonnolalia non consumavano i turni di sonno: con
+//    Ripeti il sonno poteva durare indefinitamente. Ora ogni
+//    tentativo di agire consuma un turno; Riposo concede due
+//    turni Russare/Sonnolalia (uno con Sveglialampo), poi ci si
+//    sveglia e Russare/Sonnolalia falliscono da svegli.
+// 2) Sbadiglio veniva applicato anche a chi aveva gia' uno stato
+//    o era gia' sonnolento. Ora fallisce in quei casi e rispetta
+//    immunita' sonno, Dolcevelo, terreni e Baraonda.
+// 3) Riposo ignorava Insonnia/Spiritovivo/Dolcevelo, Sonno
+//    Assoluto, Sale Purificante, Fogliamanto al sole e Baraonda;
+//    non sincronizzava il contatore sul Pokemon, non azzerava
+//    tossina/sonnolenza e non attivava Baccastagna/Baccaprugna.
+//    Ora cura PS/stato, dorme 2 turni (1 Sveglialampo), fallisce
+//    a PS pieni, Anticura e a terra in Campo Elettrico/Nebbioso;
+//    Salvaguardia non lo blocca.
+// 4) Sonnolalia poteva chiamare mosse vietate/0 PP/disabilitate.
+// 5) Baraonda sveglia e impedisce nuovo sonno per la sua durata.
+const PATCH_V201 = true;
+function sleepImmune201(c){
+  const ab = abilityOf111(c);
+  if(["Insonnia","Spiritovivo","Dolcevelo","Sonno Assoluto",
+      "Sale Purificante"].includes(ab)) return ab;
+  if(alliesOf(c).concat([c]).some(x=>abilityOf111(x)==="Dolcevelo"))
+    return "Dolcevelo";
+  if(ab==="Fogliamanto" && weatherIs150("sun","harshSun"))
+    return ab;
+  return null;
+}
+function uproarActive201(){
+  return !!(B && B.allies.concat(B.foes).some(c=>
+    c.mon.hp>0 && vol(c).uproar201>0));
+}
+function setSleep201(c, turns){
+  c.mon.status="sonno";
+  setSleepTurns111(c, turns);
+  vol(c).toxicCounter=0;
+  vol(c).yawn=null;
+  vol(c).nightmare=false;
+}
+function wake201(c, msg){
+  curePrimary111(c, msg || ("☀️ "+monName(c.mon)+" si è svegliato!"));
+  vol(c).nightmare=false;
+}
+
+// Riposo e Sonnolalia canonici.
+const _specialStatusMove201 = specialStatusMove;
+specialStatusMove = function(actor,target,mv){
+  const a=actor.mon, v=vol(actor), id=String(mv.id);
+  if(id==="156"){ // Riposo
+    if(a.status==="sonno" || abilityOf111(actor)==="Sonno Assoluto"){
+      logB("🚫 Ma "+monName(a)+" sta già dormendo: Riposo fallisce!");
+      return false; }
+    if(a.hp>=maxHp(a)){
+      logB("🚫 Ma i PS sono già pieni: Riposo fallisce!"); return false; }
+    if(v.healBlock>0){
+      logB("🚫 "+monName(a)+" non può curarsi: Riposo fallisce!");
+      return false; }
+    if(isGrounded(actor) &&
+       (terrainIs150("electric")||terrainIs150("misty"))){
+      logB("🚫 Ma il terreno impedisce il sonno: Riposo fallisce!");
+      return false; }
+    const immune=sleepImmune201(actor);
+    if(immune){
+      logB("🚫 "+immune+" impedisce a "+monName(a)+
+        " di addormentarsi: Riposo fallisce!");
+      return false; }
+    if(uproarActive201()){
+      logB("🔊 Baraonda impedisce il sonno: Riposo fallisce!");
+      return false; }
+    a.hp=maxHp(a);
+    setSleep201(actor, abilityOf111(actor)==="Sveglialampo" ? 1 : 2);
+    logB("😴 "+monName(a)+" si riposa e recupera tutti i PS!");
+    // Baccastagna/Baccaprugna si attivano subito, come da canonico.
+    consumeBerry(actor);
+    return true;
+  }
+  if(id==="214"){ // Sonnolalia
+    const comatose=abilityOf111(actor)==="Sonno Assoluto";
+    if(a.status!=="sonno" && !comatose){
+      logB("🚫 Ma "+monName(a)+" non sta dormendo!"); return false; }
+    const excluded=new Set(["214","156","118","274","117","383","119",
+      "253","264","13","19","91","130","143","291","340","467","566",
+      "601","647","812","907"]);
+    const pool=a.moves.filter(slot=>slot.pp>0 &&
+      !excluded.has(String(slot.id)) &&
+      !(v.disabled && String(v.disabled.moveId)===String(slot.id) &&
+        v.disabled.turns>0)).map(slot=>String(slot.id));
+    if(!pool.length){
+      logB("🚫 Ma non ci sono mosse da usare nel sonno!"); return false; }
+    const pick=choice(pool);
+    logB("💤 Nel sonno, "+monName(a)+" usa "+moveObj(pick).nome+"!");
+    executeMoveInner(actor,target,pick,{metronome:true,ignoreSleep:true});
+    return true;
+  }
+  return _specialStatusMove201(actor,target,mv);
+};
+
+// Sbadiglio: niente doppia sonnolenza/stato esistente.
+const _applyAilment201 = applyAilment;
+applyAilment = function(actor,target,ail,mv){
+  if(ail===14 && mv && String(mv.id)==="281"){
+    const t=target.mon, tv=vol(target);
+    if(t.status || tv.yawn!==undefined && tv.yawn!==null){
+      logB("🚫 Ma "+monName(t)+" non può diventare sonnolento!");
+      return false; }
+    if(isGrounded(target) &&
+       (terrainIs150("electric")||terrainIs150("misty"))){
+      logB("🚫 Il terreno impedisce il sonno a "+monName(t)+"!");
+      return false; }
+    const immune=sleepImmune201(target);
+    if(immune){
+      logB("🚫 "+immune+" impedisce a "+monName(t)+" di addormentarsi!");
+      return false; }
+    if(uproarActive201()){
+      logB("🔊 Baraonda impedisce il sonno a "+monName(t)+"!");
+      return false; }
+    if(tv.subHp>0){
+      logB("🧸 Il Sostituto protegge "+monName(t)+" da Sbadiglio!");
+      return false; }
+    if(sideState(target).safeguard>0){
+      logB("🛡️ Salvaguardia protegge "+monName(t)+" da Sbadiglio!");
+      return false; }
+    tv.yawn=1;
+    logB("🥱 "+monName(t)+" ha sonno...");
+    return true;
+  }
+  return _applyAilment201(actor,target,ail,mv);
+};
+
+// Contatore sonno consumato a ogni tentativo, anche Russare/
+// Sonnolalia; risveglio prima della mossa quando il contatore e'
+// esaurito. Le chiamate annidate di Sonnolalia non ritirano.
+const _executeMoveInner201 = executeMoveInner;
+executeMoveInner = function(actor,target,moveId,opts){
+  opts=opts||{};
+  moveId=String(moveId);
+  if(!B || B.over || !actor || !actor.mon || actor.mon.hp<=0)
+    return _executeMoveInner201(actor,target,moveId,opts);
+  const v=vol(actor);
+  // Ripeti decide la mossa reale prima del tick/sonno.
+  if(v.encore && v.encore.turns>0 && !opts.metronome)
+    moveId=String(v.encore.moveId);
+
+  if(actor.mon.status==="sonno" && !opts.metronome && !opts.ignoreSleep){
+    let turns=sleepTurnsOf111(actor);
+    if(!Number.isFinite(Number(turns)) || turns<0) turns=0;
+    if(turns>0){
+      setSleepTurns111(actor,turns-1);
+    } else {
+      wake201(actor);
+    }
+  }
+
+  // Russare da sveglio fallisce (Sonno Assoluto conta addormentato).
+  if(moveId==="173" && actor.mon.status!=="sonno" &&
+     abilityOf111(actor)!=="Sonno Assoluto"){
+    if(!opts.metronome){
+      const slot=actor.mon.moves.find(m=>String(m.id)==="173");
+      if(slot && slot.pp>0) slot.pp--;
+    }
+    logB((actor.isPlayer?"▶️ ":"◀️ ")+monName(actor.mon)+" usa Russare!");
+    logB("🚫 Ma "+monName(actor.mon)+" non sta dormendo: Russare fallisce!");
+    if(typeof recordMoveUsed==="function") recordMoveUsed(actor,moveObj("173"));
+    return false;
+  }
+
+  const logBefore201=B.log.length;
+  const comatose201=moveId==="173" && actor.mon.status!=="sonno" &&
+    abilityOf111(actor)==="Sonno Assoluto";
+  if(comatose201) actor.mon.status="sonno";
+  const result=_executeMoveInner201(actor,target,moveId,opts);
+  if(comatose201){ actor.mon.status=null; setSleepTurns111(actor,0); }
+
+  // Baraonda: 3 turni di rumore, sveglia tutti e blocca nuovo sonno.
+  // Attiva anche se una bacca annulla il calo netto dei PS.
+  if(moveId==="253" && actor.mon.hp>0 &&
+     B.log.slice(logBefore201).some(x=>x.includes("usa Baraonda"))){
+    v.uproar201=3;
+    for(const c of B.allies.concat(B.foes))
+      if(c.mon.status==="sonno")
+        wake201(c,"🔊 Baraonda sveglia "+monName(c.mon)+"!");
+  }
+  return result;
+};
+
+// Baraonda scade a fine turno.
+const _endTurnStatus201 = endTurnStatus;
+endTurnStatus = function(){
+  const r=_endTurnStatus201();
+  if(B) for(const c of B.allies.concat(B.foes))
+    if(vol(c).uproar201>0) vol(c).uproar201--;
+  return r;
 };
 
 // ---------- AVVIO ----------
