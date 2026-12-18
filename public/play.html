@@ -9307,8 +9307,12 @@ function evoOptions(mon, viaItem){
       if(viaItem&&viaItem!=="cavo") eligible=false;
       else if(!viaItem&&mon.level<lvl) eligible=false;
     } else if(m&&m.happy){
-      const happyOk=mon.happiness>=160&&mon.level>=20;
-      condNote="felicità alta (ora "+mon.happiness+"/255) o al Lv."+lvl;
+      const happyNeed=m.happy||160;
+      const fairyOk=!m.moveType||mon.moves.some(x=>moveObj(x.id).tipo==="Folletto");
+      const happyOk=mon.happiness>=happyNeed&&fairyOk;
+      condNote="felicità "+happyNeed+"+ (ora "+mon.happiness+"/255)"+
+        (m.moveType?" conoscendo una mossa Folletto":"")+
+        ": evoluzione immediata a qualsiasi livello; oppure al Lv."+lvl;
       if(viaItem||(!happyOk&&mon.level<lvl)) eligible=false;
     } else if(m&&(m.move||m.moveType||m.usedMove)){
       const knows=m.move?mon.moves.some(x=>String(x.id)===String(m.move))
@@ -27307,7 +27311,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.96";
+const APP_VERSION_155 = "1.97";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -34589,6 +34593,78 @@ resolveTurn = function(action){
     return;
   }
   return _resolveTurn196(action);
+};
+
+
+// PATCH_V197 — Evoluzioni felicita'/amicizia immediate.
+// Screenshot: Munchlax felicita' 255/255 non evolveva perche' il
+// controllo richiedeva anche Lv.20 senza dichiararlo. Ora la soglia
+// canonica dell'arco (160 o 220) basta a qualsiasi livello, con
+// mossa Folletto nota per Sylveon. Il controllo scatta appena la
+// felicita' sale, a fine allenamento, al caricamento e aprendo la
+// scheda di un salvataggio esistente (squadra o Box). Pietraeterna
+// continua a bloccare; mosse, PP e strumento tenuto restano intatti.
+const PATCH_V197 = true;
+function happinessEvoReady197(mon){
+  if(!G || !mon || mon.held === "pietraeterna") return [];
+  ensureMonV19(mon);
+  return eligibleEvos(mon).filter(function(o){
+    if(!o.meta || !o.meta.happy) return false;
+    if(mon.happiness < o.meta.happy) return false;
+    if(o.meta.moveType &&
+       !mon.moves.some(x=>moveObj(x.id).tipo === "Folletto"))
+      return false;
+    return true;
+  });
+}
+function queueHappiness197(mon, front){
+  if(!G || !mon || !findMon(mon.uid)) return false;
+  if(!happinessEvoReady197(mon).length) return false;
+  if(!Array.isArray(G.pendingEvo)) G.pendingEvo = [];
+  G.pendingEvo = G.pendingEvo.filter(x=>x !== mon.uid);
+  if(front) G.pendingEvo.unshift(mon.uid);
+  else G.pendingEvo.push(mon.uid);
+  return true;
+}
+function promptHappiness197(mon){
+  if(!queueHappiness197(mon, true)) return false;
+  if(B || screen === "battaglia" ||
+     (G.pendingMoves && G.pendingMoves.length)) return true;
+  promptEvolution();
+  return true;
+}
+// Appena la felicita' raggiunge la soglia: coda immediata e, fuori
+// battaglia, proposta immediata (in battaglia la propone la chiusura).
+const _addHappiness197 = addHappiness;
+addHappiness = function(mon, n){
+  _addHappiness197(mon, n);
+  if(G && mon && findMon(mon.uid)) promptHappiness197(mon);
+};
+// Allenamento: +5 felicita' diretto, senza passare da addHappiness.
+const _trainMon197 = trainMon;
+trainMon = function(u, skipConfirm){
+  const ok = _trainMon197(u, skipConfirm);
+  const mon = findMon(u);
+  if(ok && mon) queueHappiness197(mon, false);
+  return ok;
+};
+// Salvataggio esistente: squadra e Box controllati al caricamento.
+const _loadGame197 = loadGame;
+loadGame = function(){
+  const ok = _loadGame197();
+  if(ok && G){
+    for(const m of (G.team || []).concat(G.box || []))
+      queueHappiness197(m, false);
+  }
+  return ok;
+};
+// Apertura scheda: se la soglia e' gia' raggiunta, evoluzione subito
+// invece di mostrare solo "felicita' 255/255" senza proposta.
+const _showMonDetail197 = showMonDetail;
+showMonDetail = function(u){
+  const mon = findMon(u);
+  if(mon && promptHappiness197(mon)) return;
+  return _showMonDetail197(u);
 };
 
 // ---------- AVVIO ----------
