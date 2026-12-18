@@ -1,0 +1,34 @@
+name: Extract server v1.92
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract all v1.92 files and commit
+        run: |
+          set -eu
+          test -f guerra-delle-isole-server-online-v192.zip
+          unzip -o guerra-delle-isole-server-online-v192.zip
+          rm guerra-delle-isole-server-online-v192.zip
+          rm -f .github/workflows/extract-v192.yml
+          test -f package.json
+          test -f server.js
+          test -d public/ui178
+          test -d public/ui187
+          test -d public/ui188
+          test -d public/ui191
+          echo "Public files:"
+          find public -type f | sort
+          echo "Public file count:"
+          find public -type f | wc -l
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git add -f public
+          git status --short
+          git commit -m "v1.92: server e asset UI completi"
+          git push
