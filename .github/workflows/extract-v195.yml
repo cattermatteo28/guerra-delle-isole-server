@@ -1,0 +1,27 @@
+name: Extract server v1.95
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and commit v1.95
+        run: |
+          set -e
+          unzip -l guerra-delle-isole-server-online-v195.zip
+          unzip -l guerra-delle-isole-server-online-v195.zip | grep -q ' server.js$'
+          unzip -l guerra-delle-isole-server-online-v195.zip | grep -q ' public/play.html$'
+          unzip -o guerra-delle-isole-server-online-v195.zip
+          rm guerra-delle-isole-server-online-v195.zip .github/workflows/extract-v195.yml
+          test -f server.js
+          test -d public
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git add -f public
+          git status --short
+          git commit -m "v1.95: server e asset completi"
+          git push
