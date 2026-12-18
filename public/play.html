@@ -2369,7 +2369,7 @@ const SPECIES2_RAW = [
 ];
 
 const MOVES = MOVES2;
-function moveObj(id){ const m=MOVES[id]||MOVES[33]; return {id:String(id),nome:m[0],tipo:m[1],potenza:m[2]||0,precisione:m[3]||100,categoria:m[4],ppMax:m[5]||10,effetto:m[6]||"",priorita:m[7]||0}; }
+function moveObj(id){ const m=MOVES[id]||MOVES[33]; return {id:String(id),nome:m[0],tipo:m[1],potenza:m[2]||0,precisione:m[3]===0?1000:m[3],categoria:m[4],ppMax:m[5]||10,effetto:m[6]||"",priorita:m[7]||0}; }
 // Specie: [id, nome IT, tipi, statistiche base, rarità, tasso cattura, [[evoId,livello]...],
 //           abilità IT (incl. nascosta), exp base, gruppo crescita, [[livello,mossaId]...] level-up,
 //           [mosse MT], leggendario/mitico 0/1/2, evolve da]
@@ -3218,7 +3218,7 @@ function monDetailHtml(mon){
     "<table><tr><th>Statistica</th><th>Base</th><th>Effettiva</th><th>IV</th><th>EV</th></tr>"+rows+"</table>"+
     "<h3>Mosse</h3>"+mon.moves.map(function(m){ const mv=moveObj(m.id);
       return '<div class="kv"><span>'+mv.nome+" "+typeBadges([mv.tipo])+'</span><span class="small mut">'+mv.categoria+
-      (mv.potenza?" · Pot. "+mv.potenza:"")+" · Prec. "+mv.precisione+"% · PP "+m.pp+"/"+mv.ppMax+"</span></div>"; }).join("");
+      (mv.potenza?" · Pot. "+mv.potenza:"")+" · Prec. "+accLabel207(mv)+" · PP "+m.pp+"/"+mv.ppMax+"</span></div>"; }).join("");
 }
 function showMonDetail(u){ const mon=findMon(u); if(!mon) return;
   showModal(monDetailHtml(mon)+'<button class="btn-acc" style="width:100%;margin-top:10px" onclick="closeModal()">Chiudi</button>'); }
@@ -3383,7 +3383,7 @@ function teachTmPrompt(itemId){
       (knows?" (la conosce già)":compat?"":" (non compatibile)")+"</button>";
   }
   showModal("<h2>"+itemIcon({id:"tm-"+mv.id,nome:"MT "+mv.nome,icona:"💿"},"big")+" MT "+mv.nome+"</h2><p>"+typeBadges([mv.tipo])+" "+mv.categoria+
-    (mv.potenza?" · Potenza "+mv.potenza:"")+" · Precisione "+mv.precisione+"%</p><p>A chi la insegni? Solo Pokémon compatibili.</p>"+
+    (mv.potenza?" · Potenza "+mv.potenza:"")+" · Precisione "+accLabel207(mv)+"</p><p>A chi la insegni? Solo Pokémon compatibili.</p>"+
     btns+'<button class="btn-ghost" style="width:100%" onclick="closeModal()">Annulla</button>');
 }
 function teachTmChoose(itemId,u){
@@ -4336,7 +4336,7 @@ function viewBattle(){
       (m.pp<=0||_lock?"disabled":"")+' onclick="chooseMove('+i+')">'+
       '<div class="mv-name">'+TYPES[mv.tipo].e+" "+mv.nome+'</div>'+
       '<div class="mv-meta">'+mv.tipo+" · "+mv.categoria+(mv.potenza?" · Pot. "+mv.potenza:"")+
-      " · Prec. "+mv.precisione+" · PP "+m.pp+"/"+mv.ppMax+effTxt+'</div></button>';
+      " · Prec. "+accLabel207(mv)+" · PP "+m.pp+"/"+mv.ppMax+effTxt+'</div></button>';
   });
   html+="</div>";
   if(player.mon.moves.every(m=>m.pp<=0))
@@ -4436,7 +4436,7 @@ function aiChooseAction(c){
       } else {
         const eff=effectiveness(mv.tipo,typesOfMon(target.mon));
         const stab=typesOfMon(c.mon).includes(mv.tipo)?1.5:1;
-        score=mv.potenza*eff*stab*(mv.precisione/100);
+        score=mv.potenza*eff*stab*(Math.min(100,mv.precisione)/100);
         if(target.mon.hp<statsOf(target.mon)[0]*0.25) score*=1.3; // finisci il nemico debole
       }
       score*=rnd(0.85,1.15);
@@ -4855,7 +4855,7 @@ function promptMoveLearn(){
     return '<button style="width:100%;margin:4px 0" onclick="resolveMoveLearn('+i+')">Dimentica '+esc(old.nome)+
       ' <span class="small mut">('+old.tipo+", "+(old.potenza||"—")+" pot., PP "+m.pp+"/"+old.ppMax+")</span></button>"; }).join("");
   showModal("<h2>💿 Nuova mossa!</h2><p><b>"+esc(monName(mon))+"</b> vuole imparare <b>"+esc(mv.nome)+"</b> ("+mv.tipo+
-    ", potenza "+(mv.potenza||"—")+", precisione "+mv.precisione+"%, PP "+mv.ppMax+").<br>"+
+    ", potenza "+(mv.potenza||"—")+", precisione "+accLabel207(mv)+", PP "+mv.ppMax+").<br>"+
     "Conosce già 4 mosse: quale deve dimenticare?</p>"+btns+
     '<button class="btn-ghost" style="width:100%" onclick="resolveMoveLearn(-1)">Non impararla</button>');
 }
@@ -5566,7 +5566,7 @@ const ABILITY_DESC_V16={
  "Sabbiavelo":"Elusione su in tempesta di sabbia.","Mantelneve":"Elusione su con la neve.",
  "Piedisvelti":"Non può essere confuso (semplificato: niente tentennamento).",
  "Mente Locale":"Non può essere infatuato/intimidito (semplificato).",
- "Indifferenza":"Annulla gli effetti del meteo.","Antimeteo":"Annulla gli effetti del meteo.",
+ "Indifferenza":"Immune a Provocazione e Attrazione.","Antimeteo":"Annulla gli effetti del meteo.",
  "Flusso Delta":"Annulla meteo e debolezze dei Volante (semplificato).",
  "Regalità":"Blocca le mosse con priorità nemiche.","Corposgargiante":"Blocca le mosse con priorità nemiche.",
  "Codarmatura":"Blocca le mosse con priorità nemiche.","Pastelvelo":"Lui e gli alleati non possono essere avvelenati.",
@@ -6705,7 +6705,7 @@ function dealDamage(actor, target, mv, opts){
     }
   }
   if(abilityImmunityBlock(actor,target,mv)) return 0;
-  let eff = eff150(mv.tipo, target);
+  let eff = mv.id==="165" ? 1 : eff150(mv.tipo, target);
   if(tv.identified && eff===0) eff = 1; // Segugio/Preveggenza/Miracolvista
   if(mv.tipo==="Terra" && battleState().gravity>0 && eff===0) eff = 1;
   if(eff===0){ logB("🚫 Non ha alcun effetto su "+monName(t)+"..."); return 0; }
@@ -6768,9 +6768,9 @@ function dealDamage(actor, target, mv, opts){
       const rawD = statsOf(t)[phys?2:4]; def = Math.min(def, rawD); }
     if(vol(target).tarShot && mv.tipo==="Fuoco") def = Math.floor(def/2);
 
-    const critStage = meta.crit + (vol(actor).focusEnergy?2:0) + (vol(actor).dragonCheer?1:0);
+    const critStage = meta.crit + (vol(actor).focusEnergy?2:0) + (vol(actor).dragonCheer?1:0) + (a.ability==="Supersorte"?1:0) + (a.held==="artiglioaffilato"?1:0);
     let critChance = [1/24,1/8,1/2,1][Math.min(3,critStage)] || 1/24;
-    if(a.ability==="Supersorte") critChance = Math.min(1,critChance*2);
+    /* Supersorte: +1 stadio critico, conteggiato sopra. */
     if(vol(actor).laserFocus){ critChance=1; vol(actor).laserFocus=false; }
     if(mv.id==="870") critChance=1; // Prestigiafiore
     if(a.ability==="Spietatezza" && (t.status==="veleno"||t.status==="tossina")) critChance=1;
@@ -6782,7 +6782,7 @@ function dealDamage(actor, target, mv, opts){
       if(target.stages[_dk]>0) def=Math.floor(def/stageMult(target.stages[_dk])); }
 
     dmg = Math.floor(Math.floor(Math.floor(2*a.level/5+2)*power*atk/def)/50)+2;
-    if(typesOfMon(a).includes(mv.tipo))
+    if(mv.id!=="165" && typesOfMon(a).includes(mv.tipo))
       dmg = Math.floor(dmg*(a.ability==="Adattabilità"?2:1.5));
     const fieldMult = fieldMult150(actor, target, mv);
     dmg = Math.floor(dmg*eff*fieldMult);
@@ -7524,7 +7524,7 @@ function specialStatusMove(actor,target,mv){
 const CHARGE_MOVES = {"76":null,"669":null,"19":"volo","91":"scavo","291":"immersione",
   "340":"volo","566":"sparizione","467":"sparizione","13":null,"143":null,"130":null,
   "601":null,"800":null,"905":null,"690":null,"704":null};
-const NEVER_MISS = new Set(["129","332","351","352","488","499","539","582","666","722","748"]);
+const NEVER_MISS = new Set(["129","332","351","499","582","666","748"]);
 function executeMove(actor,target,moveId){ executeMoveInner(actor,target,moveId,{}); }
 function executeMoveInner(actor,target,moveId,opts){
   opts = opts||{};
@@ -7741,37 +7741,38 @@ function executeMoveInner(actor,target,moveId,opts){
   if(moveId==="704" && !v.hitPhysThisTurn){
     logB("🚫 Gusciotrappola non scatta!"); recordMoveUsed(actor,mv); return; }
 
+  let _hit207;
   if(mv.categoria==="stato" || (mv.potenza<=0 && !OHKO_MOVES.has(moveId) &&
      fixedDamage(actor,target,mv)===null && variablePower(actor,target,mv)<=0 &&
      !["248","353"].includes(moveId))){
-    executeStatusMove(actor,target,mv,meta);
+    _hit207=executeStatusMove(actor,target,mv,meta)!==false;
   } else {
-    executeDamagingMove(actor,target,mv,meta,opts);
+    _hit207=executeDamagingMove(actor,target,mv,meta,opts)>0;
   }
   recordMoveUsed(actor,mv);
   // post-effetti di cambio/sacrificio
   if(actor.mon.hp>0 && !B.over){
-    if(SWITCH_DAMAGE_MOVES.has(moveId)){
+    if(_hit207 && SWITCH_DAMAGE_MOVES.has(moveId)){
       if(!switchOutActor(actor,mv.nome))
         logB("🔄 Ma "+monName(actor.mon)+" non può essere sostituito e resta in campo.");
     }
-    if(moveId==="575"){ // Monito: statistiche già calate, poi cambio
+    if(_hit207 && moveId==="575"){ // Monito: statistiche già calate, poi cambio
       if(!switchOutActor(actor,"Monito"))
         logB("🔄 Ma non ci sono Pokémon con cui sostituirlo: resta in campo.");
     }
-    if(FORCE_SWITCH_DAMAGE.has(moveId) && target.mon.hp>0)
+    if(_hit207 && FORCE_SWITCH_DAMAGE.has(moveId) && target.mon.hp>0)
       forceSwitchTarget(target,mv.nome);
     if(RAMPAGE_MOVES.has(moveId)){
       if(!v.rampage) v.rampage={moveId:moveId,turns:ri(2,3)};
       v.rampage.turns--;
       if(v.rampage.turns<=0){ v.rampage=null; confuseMon(actor); }
     }
-    if(RECHARGE_MOVES.has(moveId) || ["711","795"].includes(moveId)) v.recharge=true;
+    if(_hit207 && (RECHARGE_MOVES.has(moveId) || ["711","795"].includes(moveId))) v.recharge=true;
     if(["120","153","802"].includes(moveId)){
       actor.mon.hp=0; logB("💀 "+monName(actor.mon)+" è esausto per l'esplosione!"); }
-    if(moveId==="515"){ actor.mon.hp=0;
+    if(_hit207 && moveId==="515"){ actor.mon.hp=0;
       logB("💀 "+monName(actor.mon)+" si sacrifica con Azzardo!"); }
-    if(moveId==="262"){ actor.mon.hp=0;
+    if(_hit207 && moveId==="262"){ actor.mon.hp=0;
       logB("💀 "+monName(actor.mon)+" è esausto!"); }
   }
 }
@@ -7895,6 +7896,7 @@ function executeDamagingMove(actor,target,mv,meta,opts){
   else if(meta.target===9) targets=B.allies.concat(B.foes).filter(c=>c!==actor&&c.mon.hp>0);
   else if(meta.target===14) targets=B.allies.concat(B.foes).filter(c=>c.mon.hp>0);
   const spread=targets.length>1;
+  let _total207=0;
   for(const tgt of targets){
     if(tgt.mon.hp<=0) continue;
     if(actor.mon.hp<=0) break;
@@ -7916,6 +7918,7 @@ function executeDamagingMove(actor,target,mv,meta,opts){
       else { const r=Math.random();
         hits=r<0.35?2:r<0.7?3:r<0.85?4:5; }
     }
+    if(mv.id==="251"){ const party207=(actor.side==="ally"?G.team:(B.foes.map(c=>c.mon).concat(B.bench||[]))).filter(m=>m.hp>0&&!m.status); hits=Math.max(1,party207.length); }
     if(mv.id==="860") hits=ri(1,10);       // Infestazione
     if(mv.id==="865") hits=3;              // Triplo Tuffo
     if(mv.id==="167"||mv.id==="813") hits=3; // Triplocalcio / Triplo Axel
@@ -7923,6 +7926,7 @@ function executeDamagingMove(actor,target,mv,meta,opts){
     for(let h=0;h<hits;h++){
       if(tgt.mon.hp<=0) break;
       let power;
+      if(mv.id==="251"){ const party207=(actor.side==="ally"?G.team:(B.foes.map(c=>c.mon).concat(B.bench||[]))).filter(m=>m.hp>0&&!m.status); const member207=party207[h]||actor.mon; power=Math.floor(SPECIES[member207.sp].stats[1]/10)+5; }
       if(mv.id==="167") power=10*(h+1);
       if(mv.id==="813") power=20*(h+1);
       const dmg=dealDamage(actor,tgt,mv,{spread:spread,power:power,
@@ -7930,6 +7934,7 @@ function executeDamagingMove(actor,target,mv,meta,opts){
       total+=dmg;
       if(dmg<=0 && h===0) break;
     }
+    _total207+=total;
     if(hits>1 && total>0) logB("🎯 Colpito "+hits+" volte!");
     if(total>0){
       if(mv.id==="229"||mv.id==="866"){ // Rapidagiro / Glitturbine già secondario
@@ -7951,6 +7956,7 @@ function executeDamagingMove(actor,target,mv,meta,opts){
         actor.mon.held=null; }
     }
   }
+  return _total207;
 }
 
 // ---------- ordine dei turni / Distortozona ----------
@@ -7967,7 +7973,7 @@ function actionPriority(act){
   if(act.actor.mon.ability==="Aliraffica" && mv.tipo==="Volante" &&
      act.actor.mon.hp>=maxHp(act.actor.mon)) p+=1;
   if(act.actor.mon.ability==="Burla" && mv.categoria==="stato") p+=1;
-  if(act.actor.mon.ability==="Primacura" && ["505","666","658"].includes(act.moveId)) p+=3;
+  if(act.actor.mon.ability==="Primacura" && ["105","135","156","202","234","273","355","361","456","461","505","658","666","714","791","849","880"].includes(String(act.moveId))) p+=3;
   if(act.moveId==="803" && terrainIs150("grassy") && isGrounded(act.actor)) p+=1; // Erboscivolata
   return p;
 }
@@ -8154,12 +8160,11 @@ endTurnStatus = function(){
     if(f.turns<=0){
       bs.future.splice(bs.future.indexOf(f),1);
       const tgt=(f.side==="ally"?B.foes:B.allies).find(c=>c.mon.hp>0);
-      if(tgt && vol(tgt).protect){ logB("🛡️ "+monName(tgt.mon)+" si protegge da "+f.nome+"!"); }
-      else if(tgt){
+      if(tgt){
         const eff=effectiveness(f.tipo,typesOfMon(tgt.mon));
         let dmg=Math.floor(Math.floor(Math.floor(2*f.level/5+2)*f.power*f.spa/
           effStat(tgt,4))/50)+2;
-        dmg=Math.max(1,Math.floor(dmg*eff));
+        dmg=eff===0?0:Math.max(1,Math.floor(dmg*eff));
         tgt.mon.hp=Math.max(0,tgt.mon.hp-dmg);
         logB("🔮 "+f.nome+" colpisce "+monName(tgt.mon)+" ("+dmg+" PS)!");
         if(tgt.mon.hp<=0){ logB("💀 "+monName(tgt.mon)+" è esausto!");
@@ -8733,27 +8738,31 @@ executeMoveInner = function(actor,target,moveId,opts){
   // Regalità / Corposgargiante / Codarmatura bloccano priorità nemiche
   const prio=movePriority(actor,moveId);
   if(prio>0 && target && target.side!==actor.side &&
+     ![4,6,7,12,13,16].includes(moveMeta(moveId).target) &&
      ["Regalità","Corposgargiante","Codarmatura"].includes(targetAbility(actor,target))){
     logB("👑 "+target.mon.ability+" blocca la mossa con priorità "+mv0.nome+"!"); return; }
   if(moveId==="213" && target && targetAbility(actor,target)==="Indifferenza"){
     logB("😐 Indifferenza: "+monName(target.mon)+" ignora Provocazione!"); return; }
   // Burla non colpisce Buio con mosse di stato
   if(aAb==="Burla" && mv0.categoria==="stato" && target && target!==actor &&
+     ![4,6,7,12,13,16].includes(moveMeta(moveId).target) &&
      typesOfMon(target.mon).includes("Buio")){
     logB("🌑 Burla: i Pokémon Buio sono immuni alle mosse di stato con priorità!"); return; }
   // Pressione: PP extra (il PP base lo scala il motore)
-  const foePressure=foesAlive(actor).some(x=>abOf(x)==="Pressione");
+  const foePressure=(()=>{const tg=moveMeta(moveId).target;if([4,6,7,12,13,16].includes(tg)) return 0;const targets=[9,11,14].includes(tg)?foesAlive(actor):(target&&target!==actor&&target.side!==actor.side?[target]:[]);return targets.filter(x=>abOf(x)==="Pressione").length;})();
   // Accendilotta: postura
   if(aAb==="Accendilotta") vol(actor).stanceAtk = mv0.categoria!=="stato";
   // Inghiottimissile: carica preda con Surf/Sub
   if(aAb==="Inghiottimissile" && ["57","291"].includes(moveId)) vol(actor).gulp=true;
   // Magispecchio riflette le mosse di stato dannose
   if(mv0.categoria==="stato" && target && target!==actor && target.side!==actor.side &&
+     ![4,7,12,13,16].includes(moveMeta(moveId).target) &&
      targetAbility(actor,target)==="Magispecchio"){
     logB("🪞 Magispecchio riflette "+mv0.nome+"!");
     const tmp=actor; actor=target; target=tmp; _lastActor18=actor; }
   // Splendicute: mosse di stato nemiche hanno precisione max 50%
   if(mv0.categoria==="stato" && target && target!==actor && target.side!==actor.side &&
+     ![4,6,7,12,13,16].includes(moveMeta(moveId).target) &&
      targetAbility(actor,target)==="Splendicute" && Math.random()<0.5){
     const slot=actor.mon.moves.find(m=>m.id===moveId); if(slot&&slot.pp>0) slot.pp--;
     logB("✨ Splendicute fa fallire "+mv0.nome+"!"); return; }
@@ -8787,7 +8796,7 @@ executeMoveInner = function(actor,target,moveId,opts){
     target.mon.held=heldBefore;
     if(actor.mon.held===heldBefore) actor.mon.held=null;
     logB("🧲 Antifurto: lo strumento di "+monName(target.mon)+" non si stacca!"); }
-  if(foePressure){
+  for(let i=0;i<foePressure;i++){
     const slot=actor.mon.moves.find(m=>m.id===moveId);
     if(slot && slot.pp>0) slot.pp--;
   }
@@ -10287,16 +10296,15 @@ executeMoveInner = function(actor,target,moveId,opts){
   if(target && target!==actor && POWDER_MOVES111.has(moveId) &&
      (typesOfMon(target.mon).includes("Erba") ||
       abilityOf111(target)==="Copricapo" ||
-      (heldItem(target.mon)&&heldItem(target.mon).held==="safetygoggles"))){
+      (heldItem(target.mon)&&heldItem(target.mon).held==="occhialiprotettivi"))){
     logB("▶️ "+monName(actor.mon)+" usa "+mv0.nome+"!");
     logB("🌿 "+monName(target.mon)+" è immune alle mosse polvere!");
     recordMoveUsed(actor,mv0); return;
   }
   // Tuononda e mosse stato Elettro su Terra: immunità di tipo
   if(target && target!==actor && mv0.categoria==="stato" &&
-     effectiveness(mv0.tipo,typesOfMon(target.mon))===0 &&
-     !(moveId==="92" && abilityOf111(actor)==="Corrosione") &&
-     !["54","219","366","381"].includes(moveId)){
+     moveId==="86" &&
+     effectiveness(mv0.tipo,typesOfMon(target.mon))===0){
     logB("▶️ "+monName(actor.mon)+" usa "+mv0.nome+"!");
     logB("🚫 Non ha effetto su "+monName(target.mon)+"...");
     recordMoveUsed(actor,mv0); return;
@@ -10534,7 +10542,7 @@ getItem = function(id){
   const it = _getItem112(id);
   if(it.tm){ const mv = moveObj(it.tm);
     it.desc = "Insegna "+mv.nome+" ("+mv.tipo+", "+mv.categoria+
-      (mv.potenza?", potenza "+mv.potenza:"")+", precisione "+mv.precisione+
+      (mv.potenza?", potenza "+mv.potenza:"")+", precisione "+accLabel207(mv)+
       "%) a un Pokémon compatibile. I doppioni si accumulano.";
     it.potenza = mv.potenza; it.tipo = mv.tipo;
   }
@@ -15361,7 +15369,7 @@ function aiThreat120(actor){
 const AI_SELF_KO_120 = ["120","153","262","361","461","515","194"];
 const AI_PROTECT_120 = ["182","197","469","501","561","588","596","661","743","792","852","908"];
 const AI_HAZARDS_120 = {"191":"spikes","390":"toxicSpikes","446":"stealthRock","564":"stickyWeb"};
-const AI_SCREENS_120 = {"66":"reflect","113":"lightScreen","694":"auroraVeil",
+const AI_SCREENS_120 = {"115":"reflect","113":"lightScreen","694":"auroraVeil",
   "219":"safeguard","54":"mist","366":"tailwind"};
 const AI_WEATHER_120 = ["240","241","258","201","577","581","283","635","320","383","346","767","765","764"];
 
@@ -15432,10 +15440,9 @@ function aiMoveScore120(actor, target, slot, tier){
     if(ailType === "paralisi" && tipi.includes("Elettro")) return -999;
     if(ailType === "congelamento" && tipi.includes("Ghiaccio")) return -999;
     if(sideState(target).safeguard > 0) return -999;
-    if(effectiveness(mv.tipo, tipi) === 0 && mv.tipo !== "Normale") return -999;
     let base = {1:44,2:56,3:52,4:46,5:46,6:38}[meta.ail] || 40;
     if(tHpF < 0.25) base *= 0.45;              // meglio chiudere col danno
-    return base * ((mv.precisione||100)/100) * (tier===1 ? 0.75 : 1);
+    return base * (Math.min(100,mv.precisione||100)/100) * (tier===1 ? 0.75 : 1);
   }
   // Cambi di statistica
   if(meta.cat === 2 && meta.stats.length){
@@ -15466,7 +15473,7 @@ function aiMoveScore120(actor, target, slot, tier){
       else if(threat >= 0.6) score *= 0.55;
       if(tier === 1) score *= 0.8;
     }
-    return score * ((mv.precisione||100)/100);
+    return score * (Math.min(100,mv.precisione||100)/100);
   }
   // Cura
   if(meta.cat === 3 || ["156","273"].includes(slot.id)){
@@ -15480,7 +15487,7 @@ function aiMoveScore120(actor, target, slot, tier){
   }
   // Trappole di campo / schermi / meteo: una volta sola
   if(AI_HAZARDS_120[slot.id]){
-    const h = sideState(target).hazards, k = AI_HAZARDS_120[slot.id];
+    const h = sideState(foesAlive(actor)[0]||target).hazards, k = AI_HAZARDS_120[slot.id];
     const cur = h[k];
     if(k === "spikes" && cur >= 3) return -999;
     if(k === "toxicSpikes" && cur >= 2) return -999;
@@ -24582,7 +24589,7 @@ function ensureField150(){
 function weatherSuppressed150(){
   if(!B) return false;
   return B.allies.concat(B.foes).some(c=>c.mon.hp>0 &&
-    ["Indifferenza","Antimeteo"].includes(c.mon.ability));
+    ["Riparo","Antimeteo"].includes(c.mon.ability));
 }
 function weatherRaw150(){ const f=ensureField150(); return f&&f.weather?f.weather.kind:null; }
 function weather150(){
@@ -24951,7 +24958,7 @@ function damageBase150(actor,target,mv,opts){
   function compute(crit,atkV,defV){
     let dmg=Math.floor(Math.floor(Math.floor(2*a.level/5+2)*
       power*atkV/Math.max(1,defV))/50)+2;
-    if(typesOfMon(a).includes(mv.tipo))
+    if(mv.id!=="165" && typesOfMon(a).includes(mv.tipo))
       dmg=Math.floor(dmg*(a.ability==="Adattabilità"?2:1.5));
     dmg=Math.floor(dmg*eff*fieldMult150(actor,target,mv));
     if(crit) dmg=Math.floor(dmg*(a.ability==="Cecchino"?2.25:1.5));
@@ -25493,8 +25500,9 @@ function movePriority151(act){
   if(ab === "Aliraffica" && mv.tipo === "Volante" &&
      act.actor.mon.hp >= maxHp(act.actor.mon)) p += 1;
   if(ab === "Burla" && mv.categoria === "stato") p += 1;
+  if(ab === "Micoforza" && mv.categoria === "stato") p -= 1;
   if(ab === "Primacura" &&
-     ["505","666","658"].includes(String(act.moveId))) p += 3;
+     ["105","135","156","202","234","273","355","361","456","461","505","658","666","714","791","849","880"].includes(String(act.moveId))) p += 3;
   if(String(act.moveId) === "803" && terrainIs150("grassy") &&
      isGrounded(act.actor)) p += 1; // Erboscivolata
   return p;
@@ -27311,7 +27319,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "2.06";
+const APP_VERSION_155 = "2.11";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -30318,7 +30326,7 @@ getItem = function(id){
     const mv = moveObj(it.tm);
     it.desc = "Insegna " + mv.nome + " (" + mv.tipo + ", " +
       mv.categoria + (mv.potenza ? ", potenza " + mv.potenza : "") +
-      ", precisione " + mv.precisione + "%). Effetto: " +
+      ", precisione " + accLabel207(mv) + "). Effetto: " +
       moveDesc170(mv) + " A un Pokémon compatibile; i doppioni si accumulano.";
   }
   return it;
@@ -35820,9 +35828,9 @@ executeMoveInner = function(actor,target,moveId,opts){
   if(actor.mon.status==="sonno" && !opts.metronome && !opts.ignoreSleep){
     let turns=sleepTurnsOf111(actor);
     if(!Number.isFinite(Number(turns)) || turns<0) turns=0;
-    if(turns>0){
-      setSleepTurns111(actor,turns-1);
-    } else {
+    if(moveId==="173" || moveId==="214"){
+      if(turns>0) setSleepTurns111(actor,turns-1);
+    } else if(turns<=0) {
       wake201(actor);
     }
   }
@@ -36245,6 +36253,936 @@ warToolsHtml114=function(){
   '<p>Qui i guerrieri della fazione '+esc(type)+' depongono gli <b>Strumenti di Guerra</b>: '+
   'reliquie rare sparse per tutta Asteria e tramandate dagli antichi guerrieri. '+
   'Ogni offerta rafforza la fazione e accende la sua fiamma nella guerra.</p></div>'+rows+'</section>';
+};
+
+// PATCH_V207_PRIVATE — Audit combat system + squadra dungeon da 6.
+// Solo APK privato per Matteo: server/web non toccati.
+// Corregge discrepanze canoniche emerse verificando motore, mosse
+// speciali e interazioni: Trasformazione/Sosia, Mimica/Schizzo,
+// mosse che chiamano altre mosse, Protezione/Sostituto contro le
+// mosse di stato, immunità abilità alle mosse di stato, Ripeti/
+// Inibitore, abilità temporanee che restavano nel salvataggio,
+// Scontro, Pressione, critici e IA che sceglieva mosse inutili.
+const PATCH_V207_PRIVATE = true;
+
+// ---------- Dungeon: squadra da 6 a tutta larghezza ----------
+// La strip resta sotto azioni/D-pad, senza ridisegnare il dungeon:
+// display:contents promuove azioni, squadra e D-pad a figli della
+// griglia dei controlli; la squadra occupa la riga intera, così
+// foto, Lv. e PS hanno una colonna vera per ogni Pokémon.
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v207-private";
+ st.textContent=[
+  ".d190 .d180-controls{grid-template-columns:minmax(0,1fr) 142px;grid-template-rows:auto auto;gap:8px 9px;align-items:start}",
+  ".d190 .d180-left{display:contents}",
+  ".d190 .d180-actions{grid-column:1;grid-row:1;min-width:0}",
+  ".d190 .d180-right{grid-column:2;grid-row:1}",
+  ".d190 .d180-team.d207-team{grid-column:1/-1;grid-row:2;width:100%;box-sizing:border-box;gap:2px;padding:6px 4px 5px}",
+  ".d207-team .d180-mon{min-width:0;overflow:hidden}",
+  ".d207-team .d180-mon .sprite-wrap{height:46px;padding:0;display:grid;place-items:center;overflow:hidden}",
+  ".d207-team .d180-mon .mon-sprite{width:min(46px,100%);height:46px;max-width:100%;object-fit:contain}",
+  ".d207-team .d180-mon .mon-sprite.alpha{transform:scale(1.08)}",
+  ".d207-team .d180-mon small{display:block;font-size:11px;line-height:1.15;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums;letter-spacing:-.2px}",
+  ".d207-team .d202-lv{font-weight:900;color:#fff7dc}",
+  ".d207-team .d180-hp{height:6px;margin:3px 1px}",
+  "@media(min-width:400px){.d207-team .d180-mon .sprite-wrap{height:52px}.d207-team .d180-mon .mon-sprite{width:min(52px,100%);height:52px}}",
+  "@media(max-width:380px){.d190 .d180-controls{grid-template-columns:minmax(0,1fr) 130px;gap:7px}.d207-team .d180-mon .sprite-wrap{height:42px}.d207-team .d180-mon .mon-sprite{width:min(42px,100%);height:42px}.d207-team .d180-mon small{font-size:10.5px}}",
+  "@media(max-height:700px){.d207-team .d180-mon .sprite-wrap{height:38px}.d207-team .d180-mon .mon-sprite{width:min(38px,100%);height:38px}.d190 .d180-team.d207-team{padding:5px 4px 4px}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+dungeonTeam180=function(){
+ return '<div class="d180-team d202-team d207-team" aria-label="Squadra">'+(G.team||[]).map(function(m){
+  const max=statsOf(m)[0], pct=Math.max(0,Math.min(100,Math.round(m.hp/max*100)));
+  const cls=pct>50?"":pct>22?"mid":"low";
+  return '<div class="d180-mon" role="img" aria-label="'+esc(monName(m))+
+   ' Lv. '+m.level+', PS '+Math.max(0,m.hp)+' su '+max+'" title="'+
+   esc(monName(m))+'">'+spriteImg(m,"d180-sprite d202-sprite d207-sprite")+
+   '<small class="d202-lv">Lv. '+m.level+'</small>'+
+   '<div class="d180-hp"><i class="'+cls+'" style="width:'+pct+'%"></i></div>'+
+   '<small>'+Math.max(0,m.hp)+'/'+max+'</small></div>';
+ }).join("")+'</div>';
+};
+
+// ---------- helper copie temporanee ----------
+function cloneMoves207(moves){
+ return (moves||[]).map(function(m){return {id:String(m.id),pp:m.pp};});
+}
+function revertMimic207(mon){
+ const saved=mon&&mon._mimic207;
+ if(!saved) return false;
+ if(mon.moves&&mon.moves[saved.index])
+  mon.moves[saved.index]={id:String(saved.id),pp:saved.pp};
+ delete mon._mimic207;
+ return true;
+}
+
+// Trasformazione canonica: PS massimi/correnti restano quelli
+// dell'utente; le altre statistiche sono quelle esatte del
+// bersaglio al momento della copia, insieme a tipi, abilità,
+// mosse con 5 PP e livelli di statistica. Prima il cambio di
+// specie ricalcolava anche i PS massimi con livello/IV/EV/natura
+// dell'utente e, a fine battaglia senza cambio, la forma copiata
+// poteva restare permanentemente nel salvataggio.
+const _statsOf207=statsOf;
+statsOf=function(mon){
+ const t=mon&&mon._transformed;
+ if(t&&Array.isArray(t.stats207)){
+  const original=Object.assign({},mon,{sp:t.sp,ability:t.ability,moves:t.moves});
+  delete original._transformed; delete original.tempTypes;
+  const own=_statsOf207(original);
+  const out=[own[0],t.stats207[1],t.stats207[2],t.stats207[3],t.stats207[4],t.stats207[5]];
+  if(mon._statSwap207) for(const k in mon._statSwap207) out[k]=mon._statSwap207[k];
+  return out;
+ }
+ const out=_statsOf207(mon);
+ if(mon&&mon._statSwap207) for(const k in mon._statSwap207) out[k]=mon._statSwap207[k];
+ return out;
+};
+revertTransform=function(mon){
+ const t=mon&&mon._transformed;
+ if(!t) return false;
+ mon.sp=t.sp; mon.ability=t.ability; mon.moves=cloneMoves207(t.moves);
+ delete mon._transformed; delete mon.tempTypes;
+ mon.hp=Math.min(mon.hp,statsOf(mon)[0]);
+ return true;
+};
+function canTransform207(actor,target){
+ if(!actor||!target||actor===target) return false;
+ if(actor.mon.hp<=0||target.mon.hp<=0) return false;
+ if(actor.mon._transformed||target.mon._transformed) return false;
+ if(vol(target).subHp>0||vol(target).illusion) return false;
+ return true;
+}
+function applyTransform207(actor,target,source){
+ if(!canTransform207(actor,target)) return false;
+ const a=actor.mon,t=target.mon;
+ if(a._ability207===undefined) a._ability207=a.ability;
+ const copiedStats=statsOf(t).slice();
+ const copiedTypes=typesOfMon(t).slice();
+ a._transformed={sp:a.sp,ability:a.ability,moves:cloneMoves207(a.moves),
+  stats207:copiedStats,source207:source||"move"};
+ a.sp=t.sp; a.ability=t.ability;
+ a.moves=(t.moves||[]).map(function(m){return {id:String(m.id),pp:5};});
+ a.tempTypes=copiedTypes;
+ actor.stages=Object.assign({atk:0,def:0,spa:0,spd:0,spe:0,acc:0,eva:0},target.stages);
+ if(vol(target).focusEnergy) vol(actor).focusEnergy=true;
+ if(vol(target).dragonCheer) vol(actor).dragonCheer=true;
+ return true;
+}
+
+// Pulizia di tutto ciò che è solo di battaglia. Include abilità
+// scambiate/copiate/annullate: prima Skill Swap, Ricalco, Traccia,
+// Mummia e simili potevano restare permanenti dopo la battaglia.
+function cleanupMon207(mon){
+ if(!mon) return;
+ const transformedAbility=mon._transformed?mon._transformed.ability:undefined;
+ revertTransform(mon);
+ if(transformedAbility!==undefined) mon._ability207=transformedAbility;
+ revertMimic207(mon);
+ if(mon.baseSp&&typeof revertMega==="function") revertMega(mon);
+ if(mon._ability207!==undefined){
+  mon.ability=mon._ability207; delete mon._ability207;
+ }
+ if(mon._origAbility){
+  mon.ability=mon._origAbility; delete mon._origAbility;
+ }
+ if(mon.tempTypes) delete mon.tempTypes;
+ if(mon._statSwap207) delete mon._statSwap207;
+}
+function cleanupBattle207(){
+ const seen=new Set();
+ const add=function(mon){
+  if(mon&&!seen.has(mon)){seen.add(mon);cleanupMon207(mon);}
+ };
+ if(G){
+  (G.team||[]).forEach(add); (G.box||[]).forEach(add);
+  (G.marketOffers||[]).forEach(function(o){if(o)add(o.mon);});
+ }
+ if(B){
+  (B.allies||[]).concat(B.foes||[]).forEach(function(c){add(c.mon);});
+  (B.bench||[]).forEach(add);
+ }
+}
+const _clearVolatile207=clearVolatileOnSwitch;
+clearVolatileOnSwitch=function(c){
+ const mon=c&&c.mon;
+ _clearVolatile207(c);
+ if(mon) cleanupMon207(mon);
+};
+const _closeBattle207=closeBattle;
+closeBattle=function(){
+ cleanupBattle207();
+ return _closeBattle207();
+};
+const _saveGame207=saveGame;
+saveGame=function(silent){
+ if(G&&(!B||B.over)) cleanupBattle207();
+ return _saveGame207(silent);
+};
+const _loadGame207=loadGame;
+loadGame=function(){
+ const ok=_loadGame207();
+ if(ok&&!B) cleanupBattle207();
+ return ok;
+};
+const _ensureV16State207=ensureV16State;
+ensureV16State=function(){
+ const r=_ensureV16State207();
+ if(G&&(!B||B.over)) cleanupBattle207();
+ return r;
+};
+
+// Entrata: registra l'abilità permanente e gestisce Sosia con la
+// stessa Trasformazione canonica, prima che l'abilità copiata
+// possa attivarsi entrando (Prepotenza, meteo, terreno, ecc.).
+const _applyEntry207=applyEntryAbilities;
+applyEntryAbilities=function(c){
+ if(c&&c.mon&&c.mon._ability207===undefined)
+  c.mon._ability207=c.mon.ability;
+ if(c&&B&&c.mon.hp>0&&abOf(c)==="Sosia"&&!c.mon._transformed){
+  const foe=foesAlive(c)[0];
+  if(foe&&applyTransform207(c,foe,"imposter"))
+   logB("🪞 Sosia: "+monName(c.mon)+" si trasforma in "+monName(foe.mon)+"!");
+ }
+ return _applyEntry207(c);
+};
+
+// ---------- mosse che copiano/chiamano altre mosse ----------
+const CALL_EXCLUDE207=new Set([
+ "68","102","118","119","144","165","166","168","182","194","197",
+ "203","214","226","227","243","264","266","267","270","274","289",
+ "343","363","368","374","383","415","447","462","469","476","484",
+ "495","501","502","511","516","535","560","561","578","588","596",
+ "647","661","671","683","689","743","752","792","852","867","894",
+ "908"]);
+function callExcluded207(id){
+ id=String(id);
+ const n=+id;
+ return CALL_EXCLUDE207.has(id)||
+  (n>=622&&n<=657)||(n>=760&&n<=778)||n>=10000;
+}
+const COPY_EXCLUDE207=new Set([
+ "102","118","119","144","165","166","214","227","267","274","383"]);
+function copyExcluded207(id){
+ id=String(id); const n=+id;
+ return COPY_EXCLUDE207.has(id)||(n>=622&&n<=657)||
+  (n>=760&&n<=778)||n>=10000;
+}
+function assistPool207(actor){
+ const seen=new Set(), party=[];
+ const add=function(mon){
+  if(mon&&mon!==actor.mon&&!seen.has(mon)){seen.add(mon);party.push(mon);}
+ };
+ if(actor.side==="ally"){
+  (G.team||[]).forEach(add);
+  (B.allies||[]).forEach(function(c){add(c.mon);});
+ }else{
+  (B.foes||[]).forEach(function(c){add(c.mon);});
+  (B.bench||[]).forEach(add);
+ }
+ return party.flatMap(function(mon){
+  return (mon.moves||[]).map(function(m){return String(m.id);});
+ }).filter(function(id){return !callExcluded207(id);});
+}
+function calledTarget207(actor,target,moveId){
+ const meta=moveMeta(moveId);
+ if([3,15].includes(meta.target)){
+  const ally=alliesAlive(actor)[0];
+  return ally||actor;
+ }
+ if(meta.target===5) return actor;
+ if([4,6,7,12,13,16].includes(meta.target)) return actor;
+ if(target&&target.mon.hp>0) return target;
+ return foesAlive(actor)[0]||actor;
+}
+function executeCalled207(actor,target,moveId){
+ moveId=String(moveId);
+ executeMoveInner(actor,calledTarget207(actor,target,moveId),moveId,
+  {metronome:true});
+}
+
+const _specialStatusMove207=specialStatusMove;
+specialStatusMove=function(actor,target,mv){
+ const id=String(mv.id), a=actor.mon, t=target&&target.mon;
+ if(id==="144"){ // Trasformazione
+  if(!canTransform207(actor,target)){
+   logB("🚫 Ma Trasformazione fallisce!");
+   return false;
+  }
+  applyTransform207(actor,target,"move");
+  logB("🎭 Trasformazione: ora è un "+SPECIES[t.sp].nome+"!");
+  // L'abilità copiata si attiva come all'entrata in campo.
+  actor.entered=false;
+  applyEntryAbilities(actor);
+  return true;
+ }
+ if(id==="102"||id==="166"){ // Mimica temporanea / Schizzo permanente
+  const last=vol(target).lastMoveUsed;
+  if(!last||copyExcluded207(last)){
+   logB("🚫 Ma non c'è una mossa copiabile!");
+   return false;
+  }
+  if(a.moves.some(function(m){return String(m.id)===String(last);})){
+   logB("🚫 Ma "+monName(a)+" conosce già "+moveObj(last).nome+"!");
+   return false;
+  }
+  const index=a.moves.findIndex(function(m){return String(m.id)===id;});
+  if(index<0){
+   logB("🚫 Ma "+mv.nome+" fallisce!");
+   return false;
+  }
+  if(id==="102")
+   a._mimic207={index:index,id:id,pp:a.moves[index].pp};
+  a.moves[index]={id:String(last),
+   pp:id==="102"?5:moveObj(last).ppMax};
+  logB("🎭 "+monName(a)+" copia "+moveObj(last).nome+
+   (id==="102"?" (solo per questa battaglia)!":" in modo permanente!"));
+  return true;
+ }
+ if(id==="118"){ // Metronomo: niente mosse vietate/conosciute/Z/Max/Ombra
+  const known=new Set(a.moves.map(function(m){return String(m.id);}));
+  const pool=Object.keys(MOVES).filter(function(x){
+   return !callExcluded207(x)&&!known.has(String(x));
+  });
+  if(!pool.length){logB("🚫 Ma Metronomo fallisce!");return false;}
+  const pick=choice(pool);
+  logB("🎲 Metronomo sceglie "+moveObj(pick).nome+"!");
+  executeCalled207(actor,target,pick);
+  return true;
+ }
+ if(id==="119"){ // Speculmossa: ultima mossa del bersaglio
+  const last=vol(target).lastMoveUsed;
+  if(!last||copyExcluded207(last)){
+   logB("🚫 Ma non c'è una mossa da copiare!");
+   return false;
+  }
+  logB("🪞 "+monName(a)+" copia "+moveObj(last).nome+"!");
+  executeCalled207(actor,target,last);
+  return true;
+ }
+ if(id==="383"){ // Copione: ultima mossa usata in campo
+  const last=battleState().lastMoveId;
+  if(!last||copyExcluded207(last)){
+   logB("🚫 Ma non c'è una mossa da copiare!");
+   return false;
+  }
+  logB("🪞 "+monName(a)+" copia "+moveObj(last).nome+"!");
+  executeCalled207(actor,target,last);
+  return true;
+ }
+ if(id==="274"){ // Assistente: squadra dell'utente, anche nemica
+  const pool=assistPool207(actor);
+  if(!pool.length){
+   logB("🚫 Ma nessun compagno può aiutare!");
+   return false;
+  }
+  const pick=choice(pool);
+  logB("🤝 Assistente chiama "+moveObj(pick).nome+"!");
+  executeCalled207(actor,target,pick);
+  return true;
+ }
+ if(id==="227"){ // Ripeti: solo mosse ancora conosciute e ripetibili
+  const last=vol(target).lastMoveUsed;
+  if(!last||copyExcluded207(last)||
+     !t.moves.some(function(m){return String(m.id)===String(last);})||
+     vol(target).encore){
+   logB("🚫 Ma Ripeti fallisce!");
+   return false;
+  }
+  vol(target).encore={moveId:String(last),turns:3};
+  logB("👏 "+monName(t)+" dovrà ripetere "+moveObj(last).nome+"!");
+  return true;
+ }
+ return _specialStatusMove207(actor,target,mv);
+};
+
+// Inibitore: niente Scontro e niente mosse non più conosciute
+// (es. Mimica/Schizzo/Trasformazione appena sostituite).
+const _applyAilment207=applyAilment;
+applyAilment=function(actor,target,ail,mv){
+ if(ail===13){
+  const last=vol(target).lastMoveUsed;
+  if(!last||String(last)==="165"||
+     !target.mon.moves.some(function(m){return String(m.id)===String(last);})){
+   logB("🚫 Ma non c'è una mossa da inibire!");
+   return false;
+  }
+ }
+ return _applyAilment207(actor,target,ail,mv);
+};
+
+// ---------- Protezione / Sostituto / immunità abilità: stato ----------
+// Prima molte mosse di stato speciali (Trasformazione, Mimica,
+// Provocazione, Ripeti, scambi abilità/strumenti, ecc.) bypassavano
+// Protezione e Sostituto; Sap Sipper & co. non bloccavano le mosse
+// di stato del loro tipo. Le mosse su sé/campo/lato restano libere.
+const PROTECT_BYPASS_STATUS207=new Set(["18","46","174","195"]);
+const SUB_BYPASS_STATUS207=new Set(["18","46","174","195"]);
+const SOUND_STATUS207=new Set([
+ "45","46","47","48","103","173","195","215","253","304","319","320",
+ "336","405","448","495","496","497","547","555","568","574","575",
+ "589","664","775","786","826","871","914","917"]);
+function statusBlocked207(actor,target,mv){
+ if(!actor||!target||target===actor||!B) return false;
+ const id=String(mv.id), meta=moveMeta(id);
+ if([4,6,7,12,13,16].includes(meta.target)) return false;
+ const tv=vol(target);
+ const sideGuard=B.allies.concat(B.foes).some(function(c){
+  return c.side===target.side&&c.mon.hp>0&&vol(c).protectKind==="crafty";
+ });
+ if(target.side!==actor.side&&sideGuard&&
+    !PROTECT_BYPASS_STATUS207.has(id)){
+  logB("🛡️ Truccodifesa protegge "+monName(target.mon)+" da "+mv.nome+"!");
+  return true;
+ }
+ if(tv.protect&&!PROTECT_BYPASS_STATUS207.has(id)){
+  logB("🛡️ "+monName(target.mon)+" si protegge da "+mv.nome+"!");
+  return true;
+ }
+ if(target.side!==actor.side&&tv.subHp>0&&
+    !SUB_BYPASS_STATUS207.has(id)&&!SOUND_STATUS207.has(id)&&
+    abOf(actor)!=="Intrapasso"){
+  logB("🧸 Il Sostituto protegge "+monName(target.mon)+" da "+mv.nome+"!");
+  return true;
+ }
+ if(target.side!==actor.side&&abilityImmunityBlock(actor,target,mv))
+  return true;
+ return false;
+}
+const _executeStatusMove207=executeStatusMove;
+executeStatusMove=function(actor,target,mv,meta){
+ if(statusBlocked207(actor,target,mv)) return false;
+ return _executeStatusMove207(actor,target,mv,meta);
+};
+
+// Difese di lato che proteggono anche l'alleato: Mat Block contro
+// le mosse offensive. Wide Guard/Quick Guard erano già gestite.
+const _dealDamage207=dealDamage;
+dealDamage=function(actor,target,mv,opts){
+ opts=opts||{};
+ if(B&&actor&&target&&target.side!==actor.side&&!opts.bypassProtect){
+  const matBlock=B.allies.concat(B.foes).some(function(c){
+   return c.side===target.side&&c.mon.hp>0&&vol(c).protectKind==="mat";
+  });
+  if(matBlock){
+   logB("🛡️ Ribaltappeto protegge "+monName(target.mon)+" da "+mv.nome+"!");
+   return 0;
+  }
+ }
+ return _dealDamage207(actor,target,mv,opts);
+};
+
+// Scontro: rinculo di 1/4 dei PS massimi (tipo e STAB corretti
+// nel motore: è senza tipo e colpisce anche gli Spettro).
+const _afterDamage207=afterDamage;
+afterDamage=function(actor,target,mv,dmg,opts,hitSub){
+ const hpBefore=actor&&actor.mon?actor.mon.hp:0;
+ const r=_afterDamage207(actor,target,mv,dmg,opts,hitSub);
+ if(String(mv.id)==="165"&&dmg>0&&actor.mon.hp>0&&
+    actor.mon.ability!=="Magicscudo"){
+  const recoil=Math.max(1,Math.floor(maxHp(actor.mon)/4));
+  actor.mon.hp=Math.max(0,actor.mon.hp-recoil);
+  logB("↩️ Scontro: "+monName(actor.mon)+" subisce "+recoil+
+   " danni di rinculo!");
+  if(actor.mon.hp<=0) logB("💀 "+monName(actor.mon)+" è esausto!");
+ }
+ return r;
+};
+
+// Confusione/infatuazione: se il Pokémon non attacca, i PP della
+// mossa scelta (incluso l'extra di Pressione) non si consumano.
+const _executeMoveInner207=executeMoveInner;
+executeMoveInner=function(actor,target,moveId,opts){
+ opts=opts||{}; moveId=String(moveId);
+ if(!B||!actor||!actor.mon||opts.metronome)
+  return _executeMoveInner207(actor,target,moveId,opts);
+ const slot=actor.mon.moves.find(function(m){return String(m.id)===moveId;});
+ const ppBefore=slot?slot.pp:null;
+ const logBefore=B.log.length;
+ const r=_executeMoveInner207(actor,target,moveId,opts);
+ if(slot&&ppBefore!==null&&slot.pp<ppBefore&&
+    B.log.slice(logBefore).some(function(line){
+     return line.includes("Si colpisce da solo")||
+      line.includes("è infatuato e non attacca");
+    }))
+  slot.pp=ppBefore;
+ return r;
+};
+
+// ---------- IA: niente mosse già note come inutili ----------
+if(typeof aiMoveScore120==="function"){
+ const _aiMoveScore207=aiMoveScore120;
+ aiMoveScore120=function(actor,target,slot,tier){
+  let score=_aiMoveScore207(actor,target,slot,tier);
+  if(score<=-900||!B||!actor||!target||!slot) return score;
+  const id=String(slot.id), mv=moveObj(id), meta=moveMeta(id);
+  if(actor.mon.status==="sonno"&&!["173","214"].includes(id))
+   return -999;
+  if(mv.categoria==="stato"&&target!==actor&&
+     target.side!==actor.side&&vol(target).subHp>0&&
+     ![4,6,7,12,13,16].includes(meta.target)&&
+     !SUB_BYPASS_STATUS207.has(id)&&!SOUND_STATUS207.has(id)&&
+     abOf(actor)!=="Intrapasso")
+   return -999;
+  if(["102","144","166"].includes(id)&&
+     (target.mon._transformed||vol(target).subHp>0||vol(target).illusion))
+   return -999;
+  if(id==="227"){
+   const last=vol(target).lastMoveUsed;
+   if(!last||copyExcluded207(last)||vol(target).encore||
+      !target.mon.moves.some(function(m){return String(m.id)===String(last);}))
+    return -999;
+  }
+  if(id==="50"){
+   const last=vol(target).lastMoveUsed;
+   if(!last||String(last)==="165"||
+      !target.mon.moves.some(function(m){return String(m.id)===String(last);}))
+    return -999;
+  }
+  if(id==="119"){
+   const last=vol(target).lastMoveUsed;
+   if(!last||copyExcluded207(last)) return -999;
+  }
+  if(id==="383"){
+   const last=battleState().lastMoveId;
+   if(!last||copyExcluded207(last)) return -999;
+  }
+  if(id==="274"&&!assistPool207(actor).length) return -999;
+  if(mv.categoria==="stato"&&target!==actor&&
+     target.side!==actor.side&&
+     ![4,6,7,12,13,16].includes(meta.target)&&
+     effectiveness(mv.tipo,typesOfMon(target.mon))===0&&
+     !(id==="92"&&abOf(actor)==="Corrosione"))
+   return -999;
+  return score;
+ };
+}
+
+
+// ---------- audit figli: ulteriori discrepanze corrette ----------
+function accLabel207(mv){ return mv.precisione>=1000?"—":mv.precisione; }
+
+// Secondari garantiti, Tripletta, Abbattimento.
+const _applySecondary207=applySecondary;
+applySecondary=function(actor,target,mv,opts){
+ const id=String(mv.id);
+ const selfOnce=function(key,fn){
+  const v=vol(actor), stamp=battleState().turn+":"+id+":"+key;
+  if(v._sec207===stamp) return; v._sec207=stamp; fn();
+ };
+ if(id==="855") applyStage(target,"spd",-2);
+ if(id==="874") applyStage(target,"spa",-1);
+ if(id==="859") selfOnce("spe",()=>applyStage(actor,"spe",-2,{self:true}));
+ if(id==="871") selfOnce("spa",()=>applyStage(actor,"spa",1,{self:true}));
+ if(id==="872") selfOnce("spe",()=>applyStage(actor,"spe",1,{self:true}));
+ if(id==="884") selfOnce("spe",()=>applyStage(actor,"spe",-1,{self:true}));
+ if(id==="885") selfOnce("spe",()=>applyStage(actor,"spe",1,{self:true}));
+ if(id==="886") selfOnce("atk",()=>applyStage(actor,"atk",-1,{self:true}));
+ if(id==="890") selfOnce("defspd",()=>{applyStage(actor,"def",-1,{self:true});applyStage(actor,"spd",-1,{self:true});});
+ if(id==="591") selfOnce("def",()=>applyStage(actor,"def",2,{self:true}));
+ if(id==="691") selfOnce("def",()=>applyStage(actor,"def",-1,{self:true}));
+ if(id==="728") selfOnce("all",()=>{for(const k of ["atk","def","spa","spd","spe"])applyStage(actor,k,1,{self:true});});
+ if(id==="161"&&target.mon.hp>0&&!target.mon.status){
+  const chance=abOf(actor)==="Leggiadro"?40:20;
+  if(Math.random()*100<chance)
+   inflictStatus(target,choice(["scottatura","congelamento","paralisi"]));
+ }
+ if(id==="479"&&target.mon.hp>0){
+  vol(target).smackDown207=true; vol(target).magnetRise=0; vol(target).telekinesis=0;
+  logB("⬇️ "+monName(target.mon)+" viene abbattuto a terra!");
+ }
+ return _applySecondary207(actor,target,mv,opts);
+};
+const _isGrounded207=isGrounded;
+isGrounded=function(c){
+ if(c&&vol(c).smackDown207) return true;
+ return _isGrounded207(c);
+};
+const _consumeBerry207=consumeBerry;
+consumeBerry=function(c,reason){
+ const heldBefore=c&&c.mon?c.mon.held:null;
+ const r=_consumeBerry207(c,reason);
+ if(c&&heldBefore&&!c.mon.held) vol(c).berryEaten207=true;
+ return r;
+};
+
+// KO da danno extra (Marchio del Capo): gestione esausto/exp.
+const _dealDamageFaint207=dealDamage;
+dealDamage=function(actor,target,mv,opts){
+ const hpBefore=target&&target.mon?target.mon.hp:0;
+ const logBefore=B?B.log.length:0;
+ const dmg=_dealDamageFaint207(actor,target,mv,opts);
+ if(B&&target&&hpBefore>0&&target.mon.hp<=0&&
+    !B.log.slice(logBefore).some(x=>x.includes(monName(target.mon))&&x.includes("esausto"))){
+  target.mon.hp=0;
+  logB("💀 "+monName(target.mon)+" è esausto!");
+  if(vol(target).destiny&&actor.mon.hp>0){
+   actor.mon.hp=0;logB("👁️ Destinobbligato trascina anche "+monName(actor.mon)+"!");
+  }
+  if(vol(target).grudge){
+   const slot=actor.mon.moves.find(m=>String(m.id)===String(mv.id));
+   if(slot)slot.pp=0;
+  }
+  if(actor.mon.ability==="Arroganza"&&actor.mon.hp>0)applyStage(actor,"atk",1);
+  if(actor.mon.ability==="Ultraboost"&&actor.mon.hp>0){
+   const st=statsOf(actor.mon);let bi=1;
+   for(let i=2;i<6;i++)if(st[i]>st[bi])bi=i;
+   applyStage(actor,["hp","atk","def","spa","spd","spe"][bi],1);
+  }
+  playSound("faint");vibrate(90);
+  onFoeFainted(target,actor);
+ }
+ return dmg;
+};
+
+// Mosse speciali corrette dall'audit mosse.
+const _specialStatusMove207b=specialStatusMove;
+specialStatusMove=function(actor,target,mv){
+ const id=String(mv.id),a=actor.mon,t=target&&target.mon;
+ if(id==="775"){ // Dracofonia: costo 1/3 PS max
+  const cost=Math.floor(maxHp(a)/3);
+  if(a.hp<=cost){logB("🚫 Ma "+monName(a)+" non ha abbastanza PS!");return false;}
+  const r=_specialStatusMove207b(actor,target,mv);
+  if(r!==false){a.hp-=cost;logB("🐉 Dracofonia consuma "+cost+" PS di "+monName(a)+"!");}
+  return r;
+ }
+ if(id==="868"){ // Alleggerimento
+  const cost=Math.floor(maxHp(a)/2);
+  if(a.hp<=cost){logB("🚫 Ma "+monName(a)+" non ha abbastanza PS!");return false;}
+  const r=_specialStatusMove207b(actor,target,mv);
+  if(r!==false){a.hp-=cost;logB("🍽️ Alleggerimento consuma "+cost+" PS di "+monName(a)+"!");}
+  return r;
+ }
+ if(id==="867"){ // Ricalco: utente e alleato copiano il bersaglio
+  for(const c of [actor].concat(alliesAlive(actor))){
+   if(c.mon._ability207===undefined)c.mon._ability207=c.mon.ability;
+   c.mon.ability=t.ability;
+  }
+  logB("🎭 "+monName(a)+" e l'alleato ricalcano "+t.ability+"!");
+  return true;
+ }
+ if(id==="298"){ // Strampadanza: tutti tranne utente
+  for(const c of B.allies.concat(B.foes))
+   if(c!==actor&&c.mon.hp>0)confuseMon(c);
+  return true;
+ }
+ if(id==="850"){ // Baldimpulso: solo utente
+  if(a.status){a.status=null;logB("✨ "+monName(a)+" guarisce dallo stato!");}
+  applyStage(actor,"spa",1,{self:true});
+  applyStage(actor,"spd",1,{self:true});
+  return true;
+ }
+ if(id==="445"){ // Incanto: solo sesso opposto
+  const genderA=a.gender!==undefined?a.gender:
+   (typeof genderForSpecies==="function"?genderForSpecies(a.sp):null);
+  let any=false;
+  for(const foe of foesAlive(actor)){
+   const genderF=foe.mon.gender!==undefined?foe.mon.gender:
+    (typeof genderForSpecies==="function"?genderForSpecies(foe.mon.sp):null);
+   if(genderA&&genderF&&genderA!==genderF){
+    applyStage(foe,"spa",-2);any=true;
+   }
+  }
+  if(!any)logB("🚫 Ma Incanto non ha effetto!");
+  return any;
+ }
+ if(id==="502"){ // Cambiaposto: scambio posizione per il turno
+  const side=actor.side==="ally"?B.allies:B.foes;
+  const i=side.indexOf(actor),j=side.findIndex(c=>c!==actor&&c.mon.hp>0);
+  if(i<0||j<0){logB("🚫 Ma non c'è un alleato con cui scambiarsi!");return false;}
+  const tmp=side[i];side[i]=side[j];side[j]=tmp;
+  B._allySwap207={side:side,i:i,j:j};
+  logB("🔄 "+monName(a)+" e "+monName(side[i].mon)+" si scambiano di posto!");
+  return true;
+ }
+ if(id==="382"){ // Precedenza: mossa in arrivo del bersaglio, +50%
+  const queued=(B._queue||[]).find(x=>x.actor===target&&x.type==="move");
+  if(!queued){logB("🚫 Ma il bersaglio non sta per usare una mossa!");return false;}
+  const incoming=moveObj(queued.moveId);
+  if(incoming.categoria==="stato"||callExcluded207(queued.moveId)){
+   logB("🚫 Ma Precedenza non può anticipare "+incoming.nome+"!");return false;
+  }
+  logB("⏩ Precedenza anticipa "+incoming.nome+" con potenza maggiorata!");
+  B._meFirst207={actor:actor,moveId:String(queued.moveId)};
+  try{executeMoveInner(actor,target,queued.moveId,{metronome:true});}
+  finally{B._meFirst207=null;}
+  return true;
+ }
+ if(["470","471","683","379","829"].includes(id)){
+  const setSwap=function(mon,idx,val){
+   mon._statSwap207=mon._statSwap207||{};mon._statSwap207[idx]=val;
+  };
+  if(id==="470"||id==="471"){
+   const idxs=id==="470"?[2,4]:[1,3];
+   for(const idx of idxs){
+    const avg=Math.floor((statsOf(a)[idx]+statsOf(t)[idx])/2);
+    setSwap(a,idx,avg);setSwap(t,idx,avg);
+   }
+   logB("⚖️ "+mv.nome+": statistiche reali mediate!");
+   return true;
+  }
+  if(id==="683"){
+   const sa=statsOf(a)[5],st=statsOf(t)[5];
+   setSwap(a,5,st);setSwap(t,5,sa);
+   logB("⚖️ Velociscambio: Velocità reali scambiate!");
+   return true;
+  }
+  const atk=statsOf(a)[1],def=statsOf(a)[2];
+  setSwap(a,1,def);setSwap(a,2,atk);
+  logB("🔄 Attacco e Difesa reali di "+monName(a)+" si scambiano!");
+  return true;
+ }
+ return _specialStatusMove207b(actor,target,mv);
+};
+const _variablePower207=variablePower;
+variablePower=function(actor,target,mv){
+ const base=_variablePower207(actor,target,mv);
+ if(B&&B._meFirst207&&B._meFirst207.actor===actor&&
+    B._meFirst207.moveId===String(mv.id))
+  return Math.floor((base||mv.potenza||0)*1.5);
+ return base;
+};
+
+// Gas Reagente annulla anche l'entrante/attaccante.
+const _applyEntry207b=applyEntryAbilities;
+applyEntryAbilities=function(c){
+ if(B&&c&&c.mon.ability!=="Gas Reagente"&&
+    B.allies.concat(B.foes).some(x=>x!==c&&x.mon.hp>0&&x.mon.ability==="Gas Reagente")){
+  const saved=c.mon.ability;c.mon.ability="—";
+  try{return _applyEntry207b(c);}
+  finally{if(c.mon.ability==="—")c.mon.ability=saved;}
+ }
+ return _applyEntry207b(c);
+};
+
+// Oggetto invalido: non consuma il turno.
+const _executePlayerSpecial207=executePlayerSpecial;
+executePlayerSpecial=function(action){
+ const r=_executePlayerSpecial207(action);
+ if(action&&action.type==="item"&&r===true&&B&&!B.over)
+  B._cancelTurn207=true;
+ return r;
+};
+const _endTurnStatus207=endTurnStatus;
+endTurnStatus=function(){
+ if(B&&B._allySwap207){
+  const sw=B._allySwap207,tmp=sw.side[sw.i];
+  sw.side[sw.i]=sw.side[sw.j];sw.side[sw.j]=tmp;
+  B._allySwap207=null;
+ }
+ if(B&&B._cancelTurn207){B._cancelTurn207=false;return;}
+ return _endTurnStatus207();
+};
+
+// Precondizioni, Gas, PP/Scelta, protezioni squadra, coda.
+const _executeMoveInner207b=executeMoveInner;
+executeMoveInner=function(actor,target,moveId,opts){
+ opts=opts||{};moveId=String(moveId);
+ if(!B||!actor||!actor.mon)return _executeMoveInner207b(actor,target,moveId,opts);
+ if(B._cancelTurn207)return;
+ const mv=moveObj(moveId),v=vol(actor);
+ const unable=actor.mon.status==="sonno"||actor.mon.status==="congelamento"||
+  actor.mon.status==="paralisi"||actor.flinched||v.confusion>0||v.infatuated;
+ if(!unable&&!opts.metronome){
+  let fail=null;
+  if(["252","660","561"].includes(moveId)&&(actor.turnsIn||0)>0)
+   fail=mv.nome+" funziona solo al primo turno in campo!";
+  if(moveId==="387"){
+   const used=v.used207||[];
+   const others=actor.mon.moves.map(m=>String(m.id)).filter(x=>x!=="387");
+   if(!others.length||others.some(x=>!used.includes(x)))
+    fail="Ultimascelta richiede di aver usato prima le altre mosse!";
+  }
+  if(moveId==="562"&&!v.berryEaten207&&!v.lastBerry)
+   fail="Rutto richiede di aver mangiato una bacca!";
+  if(moveId==="809"&&target&&!target.mon.held)
+   fail="Poltergeist richiede uno strumento sul bersaglio!";
+  if(fail){
+   const slot=actor.mon.moves.find(m=>String(m.id)===moveId);
+   if(slot&&slot.pp>0)slot.pp--;
+   logB("▶️ "+monName(actor.mon)+" usa "+mv.nome+"!");
+   logB("🚫 Ma "+fail);
+   recordMoveUsed(actor,mv);
+   return;
+  }
+ }
+ const slot=actor.mon.moves.find(m=>String(m.id)===moveId);
+ const ppBefore=slot?slot.pp:null,choiceBefore=actor.choiceMove;
+ const logBefore=B.log.length;
+ let gasSaved=null;
+ if(actor.mon.ability!=="Gas Reagente"&&
+    B.allies.concat(B.foes).some(x=>x!==actor&&x.mon.hp>0&&x.mon.ability==="Gas Reagente")){
+  gasSaved=actor.mon.ability;actor.mon.ability="—";
+ }
+ let r;
+ try{r=_executeMoveInner207b(actor,target,moveId,opts);}
+ finally{if(gasSaved!==null&&actor.mon.ability==="—")actor.mon.ability=gasSaved;}
+ const logs=B.log.slice(logBefore);
+ if(logs.some(x=>x.includes("dorme profondamente")||x.includes("è paralizzato")||
+    x.includes("è congelato")||x.includes("tentenna")||
+    x.includes("Si colpisce da solo")||x.includes("è infatuato e non attacca")))
+  actor.choiceMove=choiceBefore;
+ if(slot&&ppBefore!==null&&slot.pp===ppBefore&&!opts.metronome&&
+    logs.some(x=>x.includes("immuni alle mosse di stato di Burla")||
+     x.includes("blocca la mossa con priorità")||
+     x.includes("impedisce l'esplosione")||
+     x.includes("Magispecchio riflette"))){
+  if(slot.pp>0)slot.pp--;
+  if(target&&target!==actor&&target.side!==actor.side&&
+     target.mon.ability==="Pressione"&&slot.pp>0)slot.pp--;
+ }
+ if(slot&&ppBefore!==null&&slot.pp<ppBefore){
+  v.used207=v.used207||[];
+  if(!v.used207.includes(moveId))v.used207.push(moveId);
+ }
+ if(["469","501","561","578"].includes(moveId))v.protect=false;
+ if((moveId==="495"||moveId==="511")&&B._queue&&target){
+  const idx=B._queue.findIndex(x=>x.actor===target&&x.type==="move");
+  if(idx>=0){
+   const act=B._queue.splice(idx,1)[0];
+   if(moveId==="495")B._queue.unshift(act);else B._queue.push(act);
+  }
+ }
+ return r;
+};
+
+// PATCH_V208_PRIVATE — Dungeon ricco 128px come riferimento Vulcano.
+// SOLO APK privato: tutti i blocchi/sprite/icone dungeon ui208, interfaccia
+// navy/oro leggibile. Server/web non toccati.
+const PATCH_V208_PRIVATE = true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v208-private";
+ st.textContent=[
+  // Sfondo e header come riferimento: navy profondo, viola, oro.
+  "body.dungeon-mode180{background:radial-gradient(circle at 84% -8%,rgba(124,58,237,.55),transparent 36%),radial-gradient(circle at 4% 106%,rgba(37,99,235,.36),transparent 38%),linear-gradient(180deg,#0b123c,#04071e 62%,#02040f)}",
+  ".d180.d208{gap:8px}",
+  ".d180.d208 .d180-head{border:1px solid rgba(255,203,5,.72);border-radius:22px;background:radial-gradient(circle at 90% 0%,rgba(124,58,237,.52),transparent 44%),linear-gradient(120deg,#141f5c,#1b1450 58%,#2c0f5e);box-shadow:0 16px 36px rgba(0,0,0,.5),inset 0 1px rgba(255,255,255,.24),inset 0 0 0 1px rgba(255,240,166,.16)}",
+  ".d208 .d180-crest{background:radial-gradient(circle at 35% 24%,#c4b5fd,#6d28d9 55%,#2e1065);box-shadow:0 0 0 2px rgba(255,203,5,.85),0 0 20px rgba(124,58,237,.55),inset 0 0 0 2px rgba(255,255,255,.18)}",
+  ".d208 .d180-title b{font-family:Georgia,serif;font-size:27px;color:#fff3d6;letter-spacing:.01em;text-shadow:0 2px 0 rgba(70,42,0,.5),0 6px 18px rgba(0,0,0,.55)}",
+  ".d208 .d180-title span{color:#dbe4ff;font-weight:750}",
+  ".d208 .d191-pills .d180-pill{border:1px solid rgba(255,203,5,.62);background:linear-gradient(180deg,#4a4a35,#2c2c1e);color:#fff3d6;box-shadow:inset 0 1px rgba(255,255,255,.22),0 5px 14px rgba(0,0,0,.35)}",
+  ".d208 .d191-pills .d180-pill.d180-day190{background:linear-gradient(180deg,#3b2a63,#1e1747)}",
+  ".d208 .d180-gear{border:2px solid rgba(255,203,5,.85);background:radial-gradient(circle at 35% 28%,#33469b,#101d4e 72%);box-shadow:0 0 0 2px rgba(8,15,48,.7),0 0 20px rgba(255,203,5,.5),inset 0 1px rgba(255,255,255,.35)}",
+  ".d208 .d180-gear img.logo191{width:42px!important;height:42px!important;max-width:42px!important;max-height:42px!important}",
+  // Mappa: cornice oro doppia, tile ricche 128px con rendering morbido.
+  ".d208 .d180-mapwrap{border:2px solid rgba(255,203,5,.9);border-radius:24px;box-shadow:0 20px 46px rgba(0,0,0,.55),0 0 30px rgba(124,58,237,.36),inset 0 0 0 1px rgba(255,240,166,.32)}",
+  ".d208 .d180-mapwrap #map .tile{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;image-rendering:auto!important;box-shadow:inset 0 0 0 1px rgba(8,12,38,.34),inset 0 -9px 15px rgba(0,0,0,.16)}",
+  ".d208 .d180-mapwrap #map .tile.memory{filter:brightness(.82) saturate(.86)}",
+  ".d208 .d180-mapwrap #map .tile.near{filter:brightness(1.05) saturate(1.05)}",
+  ".d208 .d180-mapwrap #map .tile.fog{filter:none!important;background-color:#101d42!important}",
+  ".d208 .d180-mapwrap #map .tile.player{box-shadow:inset 0 0 0 3px #fff3d6,inset 0 0 0 5px #ffcb05,0 0 20px rgba(255,203,5,.65);z-index:3}",
+  ".d208 .d180-mapwrap #map .tile.player::after{content:'';position:absolute;z-index:2;left:14%;right:14%;bottom:4%;height:17%;border:2px solid rgba(255,243,214,.95);border-radius:50%;box-shadow:0 0 13px rgba(255,203,5,.8),inset 0 0 10px rgba(255,203,5,.45);pointer-events:none}",
+  // Overlay: oggetti trasparenti grandi; ostacoli/campi a tutta tile.
+  ".d208 .d180-mapwrap #map .tile img.pixel183{position:absolute!important;left:3%!important;top:2%!important;width:94%!important;height:96%!important;object-fit:contain!important;image-rendering:auto!important;pointer-events:none;filter:drop-shadow(0 4px 3px rgba(0,0,0,.48))}",
+  ".d208 .d180-mapwrap #map .tile img.pixel183.tile208-full{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:cover!important;filter:none}",
+  ".d208 .d180-mapwrap #map .tile img.pixel183.sprite208{left:50%!important;top:0!important;width:auto!important;max-width:96%!important;height:99%!important;transform:translateX(-50%);object-fit:contain!important}",
+  ".d208 .d180-mapwrap #map .tile img.pixel183.player183{left:50%!important;top:0!important;width:auto!important;max-width:92%!important;height:99%!important;transform:translateX(-50%)}",
+  // Chip e strumenti sulla mappa come riferimento.
+  ".d208 .d180-chip{border:1px solid rgba(255,203,5,.8);background:linear-gradient(180deg,rgba(49,46,129,.96),rgba(13,20,66,.97));color:#fff;font-weight:900;box-shadow:inset 0 1px rgba(255,255,255,.24),0 8px 20px rgba(0,0,0,.42)}",
+  ".d208 .d180-maptools button{display:inline-flex!important;align-items:center!important;gap:6px!important;min-height:38px!important;padding:6px 13px!important;border:1px solid rgba(255,203,5,.72)!important;border-radius:999px!important;background:linear-gradient(180deg,rgba(49,46,129,.96),rgba(13,20,66,.97))!important;color:#fff!important;font-weight:900!important;box-shadow:inset 0 1px rgba(255,255,255,.22),0 8px 20px rgba(0,0,0,.42)}",
+  ".d208 .d180-maptools button img.pixel183{position:static!important;width:22px!important;height:22px!important;min-width:22px!important;max-width:22px!important;min-height:22px!important;max-height:22px!important;flex:0 0 22px!important;object-fit:contain!important;image-rendering:auto!important;margin:0!important}",
+  // Card Squadra/Zaino/Mappa pulite: icona grande sopra, etichetta sotto.
+  ".d208 .d180 .d180-action{min-height:86px;padding:7px 4px 8px;align-items:center!important;justify-content:center!important;text-align:center;font-family:inherit;font-size:15px;font-weight:900;color:#fff;border:1px solid rgba(255,203,5,.72);border-radius:18px;background:radial-gradient(circle at 50% 0%,rgba(124,58,237,.42),transparent 58%),linear-gradient(180deg,#1c2f74,#0d1a4e)!important;box-shadow:inset 0 1px rgba(255,255,255,.22),0 12px 26px rgba(0,0,0,.4);text-shadow:0 2px 8px rgba(0,0,0,.7)}",
+  ".d208 .d180-action::after{display:none!important}",
+  ".d208 .d180 .d180-action span{width:52px;height:50px;padding:0;display:grid;place-items:center;background:transparent;border:0;box-shadow:none}",
+  ".d208 .d180 .d180-action span img.logo191{position:static!important;width:50px!important;height:50px!important;max-width:50px!important;max-height:50px!important;object-fit:contain!important;image-rendering:auto;filter:drop-shadow(0 5px 5px rgba(0,0,0,.5))}",
+  // D-pad navy/viola con centro oro.
+  ".d208 .d180-dpad{padding:5px;border-radius:26px;background:radial-gradient(circle,rgba(76,29,149,.46),rgba(8,15,48,.12) 72%);filter:drop-shadow(0 15px 24px rgba(0,0,0,.5)) drop-shadow(0 0 15px rgba(124,58,237,.4))}",
+  ".d208 .d180-dpad button{border:1px solid rgba(255,203,5,.85);background:linear-gradient(180deg,#3151a8,#17265e 74%);color:#ffe9a8;box-shadow:inset 0 1px rgba(255,255,255,.36),inset 0 -9px 15px rgba(0,0,0,.36)}",
+  ".d208 .d180-dpad .d180-center{border:2px solid #ffcb05;background:radial-gradient(circle at 38% 30%,#fff0a6,#d99a16 58%,#6b4300);color:#fff7dc;box-shadow:0 0 20px rgba(255,203,5,.6),inset 0 1px rgba(255,255,255,.5)}",
+  // Scheda squadra e legenda coerenti.
+  ".d208 .d180-team{border:1px solid rgba(255,203,5,.72);border-radius:20px;background:radial-gradient(circle at 92% 0%,rgba(124,58,237,.42),transparent 46%),linear-gradient(120deg,rgba(23,37,102,.98),rgba(38,16,92,.98));box-shadow:inset 0 1px rgba(255,255,255,.18),0 13px 28px rgba(0,0,0,.4)}",
+  ".d208 .legend183 img.pixel183,.d208 .map-hint183 img.pixel183{image-rendering:auto!important}",
+  ".d208.full182 .d180-mapwrap{border:2px solid rgba(255,203,5,.85)!important;background:radial-gradient(circle at 50% 36%,#2b1a63,#070d27 78%)!important}",
+  "@media(max-width:380px){.d208 .d180-title b{font-size:23px}.d208 .d180 .d180-action{min-height:78px;font-size:14px}.d208 .d180 .d180-action span{width:46px;height:44px}.d208 .d180 .d180-action span img.logo191{width:44px!important;height:44px!important;max-width:44px!important;max-height:44px!important}.d208 .d180-maptools button{padding:5px 10px!important;font-size:12px}}",
+  "@media(max-height:730px){.d208 .d180-title b{font-size:22px}.d208 .d180 .d180-action{min-height:70px}.d208 .d180 .d180-action span{width:42px;height:40px}.d208 .d180 .d180-action span img.logo191{width:40px!important;height:40px!important;max-width:40px!important;max-height:40px!important}}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+
+const _viewExplore208=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore208();
+ if(!X||!G)return html;
+ // Tutti gli asset dungeon passano al set ricco ui208 (128px, icone 512).
+ html=html.split("ui187/").join("ui208/")
+          .split("ui188/").join("ui208/")
+          .split("ui191/").join("ui208/");
+ // Icone dedicate Legenda/Ritirati al posto di mappa/bandiera generiche.
+ html=html.replace(/ui208\/map\.png/g,"ui208/legenda.png")
+          .replace(/ui208\/flag\.png/g,"ui208/ritirati.png");
+ html=html.replace('<section class="d180 d189 d190 d191"',
+                   '<section class="d180 d189 d190 d191 d208"')
+          .replace('<section class="d180 d189 d190 d191 full182"',
+                   '<section class="d180 d189 d190 d191 d208 full182"');
+ // Classifica overlay: ostacoli/campi a tutta tile, personaggi centrati.
+ html=html.replace(/<img class="pixel183([^"]*)" src="ui208\/([^"]+)\.png"/g,
+  function(m,cls,name){
+   let extra="";
+   if(/-obstacle$/.test(name)||/^camp-/.test(name)||/^enemy-camp-/.test(name))
+    extra=" tile208-full";
+   else if(/^(player-|trainer-|merchant$|colosso$|boss$)/.test(name))
+    extra=" sprite208";
+   return '<img class="pixel183'+cls+extra+'" src="ui208/'+name+'.png"';
+  });
+ return html;
+};
+
+// PATCH_V210_PRIVATE — grafica dungeon ui208 ripristinata; giocatore e
+// allenatori con divise personalizzate per le 18 fazioni. Solo APK privato.
+const PATCH_V210_PRIVATE = true;
+
+// PATCH_V211_PRIVATE — Player e allenatori M/F per le 18 fazioni.
+// Ispirato alla tavola di Matteo (scritte ignorate): divise per tipo,
+// capelli/volti M/F distinti, identità allenatore coerente. Solo APK privato.
+const PATCH_V211_PRIVATE = true;
+function avatarGender211(){return G&&G.avatarGender211==="f"?"f":"m";}
+function setDraftAvatar211(g){if(!draft)draft={tipo:null,starters:[]};draft.avatarGender211=g==="f"?"f":"m";render();}
+function setAvatar211(g){if(!G)return;G.avatarGender211=g==="f"?"f":"m";saveGame(true);render();}
+function avatarPicker211(current,fn){
+ const slug=(draft&&draft.tipo&&DUNGEON_SLUG183[draft.tipo])||(G&&DUNGEON_SLUG183[G.factionType])||"normale";
+ return '<div class="card" style="margin:12px 0"><h3 style="margin-top:0">Scegli il tuo avatar</h3><div class="grid g2">'+
+  ["m","f"].map(g=>'<button class="'+(current===g?"btn-acc":"btn-ghost")+'" style="padding:12px" onclick="'+fn+'(\''+g+'\')"><img src="ui208/player-'+g+'-'+slug+'.png" alt="" style="width:76px;height:76px;object-fit:contain"><br><b>'+(g==="m"?"Maschio ♂":"Femmina ♀")+'</b></button>').join("")+
+  '</div><p class="small mut">La divisa cambierà con la fazione scelta.</p></div>';
+}
+const _viewChooseType211=viewChooseType;
+viewChooseType=function(){const cur=(draft&&draft.avatarGender211)||avatarGender211();return avatarPicker211(cur,"setDraftAvatar211")+_viewChooseType211();};
+const _newGame211=newGame;
+newGame=function(){const chosen=draft&&draft.avatarGender211;const out=_newGame211.apply(this,arguments);if(G)G.avatarGender211=chosen==="f"?"f":"m";saveGame(true);return out;};
+const _viewSettings211=viewSettings;
+viewSettings=function(){let html=_viewSettings211();if(G)html=html.replace("</h1>","</h1>"+avatarPicker211(avatarGender211(),"setAvatar211"));return html;};
+// Genere stabile per nome: statici via gender169, vaganti via nome roster.
+function trainerGender211(name,x,y,faction){
+ if(name)return FEMALE_NAMES169.has(name)?"f":"m";
+ const key="trainer:"+(X?X.floor||0:0)+":"+x+":"+y;
+ const id=X&&X.identities153&&X.identities153[key];
+ if(id)return gender169(id);
+ let h=0;const s=key+"|"+(faction||"");for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h%2?"f":"m";
+}
+const _viewExplore211=viewExplore;
+viewExplore=function(){
+ let html=_viewExplore211();if(!X||!G)return html;
+ const playerSlug=DUNGEON_SLUG183[G.factionType]||"normale";
+ html=html.split("ui208/player-"+playerSlug+".png").join("ui208/player-"+avatarGender211()+"-"+playerSlug+".png");
+ // Allenatori: sostituisci per cella usando identità/nome, non a caso a ogni render.
+ if(typeof extractMap165==="function"){
+  const found=extractMap165(html);
+  if(found){
+   const npcs=(X.npcs||[]).filter(n=>n.floor===X.floor&&!n.done);
+   const parts=found.map.split('<div class="tile');
+   for(let i=1;i<parts.length;i++){
+    const idx=i-1,x=idx%X.W,y=Math.floor(idx/X.W),npc=npcs.find(n=>n.x===x&&n.y===y);
+    const m=parts[i].match(/ui208\/trainer-([a-z]+)\.png/);if(!m)continue;
+    const slug=m[1];let faction=Object.keys(DUNGEON_SLUG183).find(t=>DUNGEON_SLUG183[t]===slug);
+    const g=trainerGender211(npc&&npc.nome,x,y,faction);
+    parts[i]=parts[i].replace("ui208/trainer-"+slug+".png","ui208/trainer-"+g+"-"+slug+".png");
+   }
+   html=html.replace(found.map,parts.join('<div class="tile'));
+  }
+ }
+ return html;
 };
 
 // ---------- AVVIO ----------

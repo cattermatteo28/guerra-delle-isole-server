@@ -26,7 +26,7 @@ const DATA_FILE = process.env.DATA_FILE ||
   path.join(__dirname, "data", "wars.json");
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WAR_DAYS = 30;
-const VERSION = "2.06";
+const VERSION = "2.11";
 // v1.55 aggiornamento in-app: il server dichiara ultima versione
 // APK, URL di download e note. Configurabili da Render senza
 // ripubblicare l'app; default sicuri (nessun URL = nessun download).
@@ -1305,7 +1305,7 @@ function handleWeb163(req, res, url){
       "application/manifest+json; charset=utf-8");
     return true;
   }
-  const ui192 = url.pathname.match(/^\/(ui178|ui187|ui188|ui191|ui203|ui204|ui206)\/([a-z0-9-]+\.(?:webp|png))$/);
+  const ui192 = url.pathname.match(/^\/(ui178|ui187|ui188|ui191|ui203|ui204|ui206|ui208)\/([a-z0-9-]+\.(?:webp|png))$/);
   if(ui192){
     try {
       const asset192 = fs163.readFileSync(
