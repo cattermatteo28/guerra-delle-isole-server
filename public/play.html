@@ -26919,7 +26919,7 @@ function record153(id){
   const st = ensure153();
   const book = id.kind === "boss"
     ? st.guardianRecord : st.trainerRecord;
-  const k = id.cls + " " + id.name;
+  const k = id.kind === "boss" ? "Colosso " + (id.team && id.team[0] ? SPECIES[id.team[0].sp].nome : id.name) : id.cls + " " + id.name;
   if(!book[k]) book[k] = {wins:0, losses:0};
   return book[k];
 }
@@ -26951,7 +26951,7 @@ function dialogue153(id){
     "Il tuo bilancio contro di lui/lei: <b>" + rec.wins +
     " vittorie, " + rec.losses + " sconfitte</b>.<br>" +
     (isBoss
-      ? "Ricompensa Guardiano: punti extra, denaro, bottino raro " +
+      ? "Ricompensa Colosso: punti extra, denaro, bottino raro " +
         "garantito e uscita/tesoro del piano sbloccati."
       : "Ricompensa allenatore: punti e denaro extra, possibile " +
         "oggetto. Puoi anche pagare un pedaggio.") +
@@ -27009,17 +27009,19 @@ function fight153(){
   closeModal();
   const team = id.team.map(m=>JSON.parse(JSON.stringify(m)));
   team.forEach(m=>{ m.hp = statsOf(m)[0]; m.status = null; });
-  const v = villageOf(id.faction);
+  const v = id.faction ? villageOf(id.faction) : null;
   B = {kind:id.kind, double:false,
-    trainerName:(id.kind === "boss" ? id.title + " " : "") +
-      id.cls + " " + id.name + " della " + v.fazione,
+    trainerName:id.kind === "boss" ? "Colosso " + id.name :
+      id.cls + " " + id.name + " della " + (v ? v.fazione : ""),
     faction:id.faction, activeIdx:leadIdx,
     allies:[combatant(G.team[leadIdx],"ally",true)],
     foes:[combatant(team[0],"foe",false)], bench:team.slice(1),
     enemyHeals:id.kind === "boss" ? 2 : 1,
     healsLeft:id.kind === "boss" ? 2 : 1,
-    log:[(id.kind === "boss" ? "👹 " : "🧢 ") + id.cls + " " +
-      id.name + " (" + id.faction + ") ti sfida! " + id.dialogue],
+    log:[id.kind === "boss" ? "👹 Colosso " + id.name +
+      " ti sfida! " + id.dialogue :
+      "🧢 " + id.cls + " " + id.name + " (" + id.faction +
+      ") ti sfida! " + id.dialogue],
     pendingSwitch:false, targetMove:null, over:false,
     themeType:X ? X.themeType : null, v153:id.key};
   if(typeof maybeDoubleAlly112 === "function") maybeDoubleAlly112();
@@ -27059,8 +27061,9 @@ function sightCheck153(){
       if(cell.t === "trainer" || cell.t === "boss"){
         const id = identity153(cell.t, X.floor, x, y);
         if(!id.defeated && !X.alerted153[id.key]){
-          toast((cell.t === "boss" ? "👹 " : "🧢 ") +
-            id.cls + " " + id.name + " ti ha avvistato!");
+          toast(cell.t === "boss" ? "👹 Colosso " + id.name +
+            " ti ha avvistato!" : "🧢 " + id.cls + " " + id.name +
+            " ti ha avvistato!");
           dialogue153(id);
           return;
         }
@@ -27089,12 +27092,12 @@ winBattle = function(){
   if(id.kind === "boss"){
     const pts = 30 + G.day;
     const money = 700 + G.day * 70;
-    addWarPoints(pts, "Guardiano del piano sconfitto");
+    addWarPoints(pts, "Colosso " + id.name + " sconfitto");
     addMoney(money);
     const tm = randomTm112(); addItem(tm, 1);
     const warId = choice(WAR_ITEM_IDS); addItem(warId, 1);
     if(typeof evRevealRadius === "function") evRevealRadius(6);
-    B.log.push("👹 Guardiano sconfitto: +" + pts + " pt extra, +" +
+    B.log.push("👹 Colosso " + id.name + " sconfitto: +" + pts + " pt extra, +" +
       fmt(money) + " ₽, " + getItem(tm).nome + ", " +
       getItem(warId).nome + " e mappa del piano rivelata. " +
       "Uscita e tesoro sono liberi!");
@@ -27134,7 +27137,7 @@ function legend153(){
     "🧢 <b>Allenatore statico</b>: nome, classe, fazione, dialogo " +
     "e anteprima squadra; ti avvista in linea retta entro 2 " +
     "caselle. Ricompense extra o pedaggio.<br>" +
-    "👹 <b>Guardiano del piano</b>: mini-boss con asso Alfa che " +
+    "👹 <b>Colosso</b>: Pokémon boss con asso Alfa che " +
     "Colosso raro senza fazione (20% dei dungeon), super Pokémon singolo; può presidiare la porta dell'uscita (" +
     "in alternativa a un allenatore, mai entrambi). " +
     "Bottino raro garantito.<br>" +
@@ -27153,7 +27156,7 @@ viewExplore = function(){
   let html = _viewExplore153();
   if(!X) return html;
   const legend = '<div class="card" style="padding:8px 12px">' +
-    "🧢 Allenatore con identità · 👹 Guardiano del piano " +
+    "🧢 Allenatore con identità · 👹 Colosso " +
     '<button onclick="legend153()">🗺️ Legenda icone</button></div>';
   if(html.indexOf('<div class="dpad">') >= 0)
     html = html.replace('<div class="dpad">', legend +
@@ -27304,7 +27307,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.94";
+const APP_VERSION_155 = "1.95";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -28230,10 +28233,7 @@ const PATCH_V159_DONE = true;
 // =====================================================================
 const PATCH_V160 = true;
 const COLOSSO_CHANCE_160 = 0.20;
-const COLOSSO_NAMES160 = ["VORATH","KARGON","THALOR","MORGATH",
-  "ZEPHYRION","OBSIDIAN","AURELION","NIVAR","PYROTH","TERRAGOR",
-  "UMBRATH","SOLMARA","GLACIOR","VOLTARG","SYLVANOR","DRAKTHUL",
-  "LUMINAR","NOCTHAR"];
+const COLOSSO_NAMES160 = []; // v1.95: nessun nome proprio
 
 // --- Colosso: generazione 20%, esattamente uno o nessuno ---
 const _generateDungeon160 = generateDungeon;
@@ -28286,7 +28286,7 @@ identity153 = function(kind, floor, x, y){
   if(kind !== "boss" || id.colosso160) return id;
   const rng = mulberry32(hash153((G.warSeed||1)+"|colosso160|"+
     G.day+"|"+floor+":"+x+":"+y));
-  const name = COLOSSO_NAMES160[Math.floor(rng()*COLOSSO_NAMES160.length)];
+  const name = SPECIES[aceSpecies195(id)].nome;
   // Asso precedente = base specie tematica; squadra ridotta a lui.
   let ace = id.team[id.team.length-1];
   ace.level = colossoLevel160(G.day);
@@ -28298,12 +28298,12 @@ identity153 = function(kind, floor, x, y){
   id.team = [ace];
   id.name = name; id.cls = "Colosso"; id.title = "Colosso";
   id.faction = null; id.alliance = null; id.colosso160 = true;
-  id.dialogue = "«" + name + " non serve nessuna fazione: è un " +
+  id.dialogue = "«Un Colosso " + name + " senza fazione: un " +
     "super Pokémon primordiale, un Alpha oltre ogni misura. " +
     "Puoi aggirarlo… o provare a domarlo in battaglia!»";
   if(id.exitGuard159)
-    id.dialogue = "«Presidio dell'uscita: " + name + ", Colosso " +
-      "senza fazione. Oltre lui, la porta. Puoi prepararti e " +
+    id.dialogue = "«Presidio dell'uscita: un Colosso " + name +
+      " senza fazione. Oltre lui, la porta. Puoi prepararti e " +
       "tornare, o cercare un'altra strada.»";
   return id;
 };
@@ -28317,7 +28317,7 @@ dialogue153 = function(id){
   const rec = record153(id);
   const m = id.team[0];
   showModal('<div class="center"><div style="font-size:52px">👹</div>' +
-    "<h2>" + esc(id.name) + " · Colosso</h2>" +
+    "<h2>Colosso " + esc(id.name) + "</h2>" +
     "<p><b>Nessuna fazione, nessuna alleanza.</b> Un super Pokémon " +
     "raro (20% dei dungeon), tipo Alpha potenziato.</p>" +
     "<p><i>" + esc(id.dialogue) + "</i></p>" +
@@ -34364,6 +34364,68 @@ function tmCompatible194(sp, moveId){
   return !!sp && ((sp.tm || []).includes(Number(moveId)) ||
     learnset(sp).includes(String(moveId)));
 }
+
+
+// PATCH_V195 — Colosso: battaglia non partiva + niente nome proprio.
+// Screenshot Palude Tossica, Seviper Lv.13: fight153 faceva
+// villageOf(id.faction).fazione con faction=null (Colosso senza
+// fazione) -> TypeError prima di creare B, modale chiusa e niente
+// battaglia. Ora trainerName/log senza fazione: "Colosso Seviper".
+// Nomi propri rimossi ovunque: titolo, dialogo, presidio uscita,
+// toast, battaglia, ricompense, registro. Identita gia salvate con
+// nome proprio normalizzate a Colosso + specie.
+const PATCH_V195 = true;
+function aceSpecies195(id){
+  const team = (id && id.team) || [];
+  const ace = team[team.length - 1] || team[0];
+  return ace ? ace.sp : "1";
+}
+function colossoSpecies195(id){
+  const ace = id && id.team && id.team[0];
+  return ace && SPECIES[ace.sp] ? SPECIES[ace.sp].nome : "Pokémon";
+}
+function normalizeColosso195(id){
+  if(!id || id.kind !== "boss") return id;
+  const sp = colossoSpecies195(id);
+  id.name = sp; id.cls = "Colosso"; id.title = "Colosso";
+  id.faction = null; id.alliance = null; id.colosso160 = true;
+  if(id.team && id.team[0]){
+    id.team = [id.team[id.team.length - 1]];
+    id.team[0].alpha = true; id.team[0].colosso160 = true;
+  }
+  id.dialogue = id.exitGuard159
+    ? "«Presidio dell'uscita: un Colosso " + sp +
+      " senza fazione. Oltre lui, la porta. Puoi prepararti e " +
+      "tornare, o cercare un'altra strada.»"
+    : "«Un Colosso " + sp + " senza fazione: un super Pokémon " +
+      "primordiale, un Alpha oltre ogni misura. Puoi aggirarlo… " +
+      "o provare a domarlo in battaglia!»";
+  return id;
+}
+const _identity195 = identity153;
+identity153 = function(kind, floor, x, y){
+  return normalizeColosso195(_identity195(kind, floor, x, y));
+};
+const _dialogue195 = dialogue153;
+dialogue153 = function(id){
+  return _dialogue195(normalizeColosso195(id));
+};
+const _fight195 = fight153;
+fight153 = function(){
+  const id = X && X.pending153 && X.identities153 &&
+    X.identities153[X.pending153];
+  if(id) normalizeColosso195(id);
+  return _fight195();
+};
+const _winBattle195 = winBattle;
+winBattle = function(){
+  if(B && B.over && B.result === "won") return;
+  return _winBattle195();
+};
+const _record195 = record153;
+record153 = function(id){
+  return _record195(normalizeColosso195(id));
+};
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;

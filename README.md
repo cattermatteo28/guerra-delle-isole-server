@@ -1,4 +1,4 @@
-# Pokémon: Guerra delle Isole — server online (v1.94)
+# Pokémon: Guerra delle Isole — server online (v1.95)
 
 Server per guerre private tra amici: i giocatori veri occupano gli
 slot delle fazioni, gli NPC riempiono i posti liberi.
