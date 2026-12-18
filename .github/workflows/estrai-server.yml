@@ -14,6 +14,7 @@ jobs:
       - name: Estrai server
         run: |
           ls -lh guerra-delle-isole-server-online-v212.zip
+          rm -rf public
           unzip -o guerra-delle-isole-server-online-v212.zip
           echo "File nello zip: $(unzip -l guerra-delle-isole-server-online-v212.zip | tail -1)"
           test -f server.js
