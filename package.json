@@ -11,5 +11,5 @@
     "start": "node server.js",
     "test": "node test/online.test.js && node test/online140.test.js && node test/mongo.test.js && node test/online154.test.js && node test/online155.test.js && node test/online159.test.js && node test/online160.test.js && node test/online161.test.js && node test/online162.test.js && node test/online163.test.js && node test/online164.test.js && node test/online165.test.js"
   },
-  "version": "1.93.0"
+  "version": "1.94.0"
 }
