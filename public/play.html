@@ -27311,7 +27311,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.99";
+const APP_VERSION_155 = "2.00";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -35417,6 +35417,257 @@ continueGame = function(){
   prune199();
   scheduleEvolution199();
   return r;
+};
+
+
+// PATCH_V200 — Sostituzione dopo KO intrappolato non bloccata.
+// Screenshot Vanessa/Dreepy Lv.17: Snorlax esausto con tag
+// Intrappolato e scelta Azurill/Teddiursa inutilizzabile.
+// Causa radice: il wrapper v1.98 di executeMoveInner, dopo una
+// mossa nemica, valutava monName(mon) con mon=null (il conteggio
+// usi speciali riguarda solo il giocatore). Il TypeError
+// interrompeva coda/fine turno/controllo esito e lasciava uno
+// stato di battaglia incastrato. Ora monName e' null-safe, lo
+// stato post-KO viene riparato prima del render e la scelta
+// forzata valida indice/PS, chiude overlay vuoti, riprende la
+// coda o chiude il turno una sola volta. Intrappolato blocca il
+// cambio volontario/fuga, mai la sostituzione dopo KO.
+// Layout: pannello scelta sopra log/nav, pulsanti grandi e
+// toccabili, log ridotto in pendingSwitch, safe-area inferiore.
+const PATCH_V200 = true;
+(function(){
+  try{
+    if(typeof document==="undefined"||!document.head||
+       !document.createElement) return;
+    const st=document.createElement("style"); st.id="css-v200";
+    st.textContent=[
+      "body.battle-mode .h114-nav{display:none!important}",
+      "body.battle-mode #toast{pointer-events:none!important}",
+      ".battle-wrap{padding-bottom:calc(6px + env(safe-area-inset-bottom))}",
+      ".battle-controls{position:relative;z-index:6;pointer-events:auto}",
+      ".battle-wrap.pending-switch200 .battle-log{height:clamp(44px,9dvh,72px);min-height:44px}",
+      ".battle-wrap.pending-switch200 .battle-scene{flex:1 1 auto;min-height:0}",
+      ".forced-title200{margin:4px 0 6px;font-size:16px;line-height:1.2}",
+      ".forced-switch200{position:relative;z-index:7;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;pointer-events:auto}",
+      ".forced-switch200 button{position:relative;z-index:8;min-height:58px;padding:9px 10px;border-radius:14px;font-size:15px;font-weight:900;line-height:1.25;text-align:left;touch-action:manipulation;pointer-events:auto}",
+      ".forced-switch200 button:active{transform:scale(.98)}",
+      "@media(max-width:340px){.forced-switch200{grid-template-columns:1fr}.forced-switch200 button{min-height:52px}}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }catch(e){}
+})();
+
+// Difesa mirata: nessun nome deve far cadere il motore.
+const _monName200 = monName;
+monName = function(mon){
+  if(!mon || !SPECIES[mon.sp]) return "Pokémon";
+  return _monName200(mon);
+};
+
+let _repairingBattle200 = false;
+function finiteHp200(mon){
+  if(!mon) return;
+  const max = statsOf(mon)[0];
+  const hp = Number(mon.hp);
+  mon.hp = Number.isFinite(hp) ? clamp(hp,0,max) : 0;
+}
+function normalizeTrap200(c){
+  if(!c) return;
+  const v = vol(c);
+  if(typeof v.trap === "number" || v.trap === true)
+    v.trap = {turns:typeof v.trap === "number" && v.trap > 0
+      ? v.trap : 4, frac:1/8};
+  else if(v.trap && typeof v.trap === "object"){
+    if(!Number.isFinite(Number(v.trap.turns)) || v.trap.turns <= 0)
+      v.trap.turns = 4;
+    if(!Number.isFinite(Number(v.trap.frac)) || v.trap.frac <= 0)
+      v.trap.frac = 1/8;
+  }
+  if(c.mon && c.mon.hp <= 0){
+    // Volatili terminati col KO: il sostituto non eredita trappola,
+    // radici o divieto di ritirata dal Pokémon esausto.
+    v.trap = null; v.trapped = false;
+    v.ingrain = false; v.noRetreat = false;
+  }
+}
+function battleAlive200(){
+  return {
+    team:!!(G && G.team && G.team.some(m=>m.hp > 0)),
+    bench:!!(G && G.team && B && G.team.some((m,i)=>
+      m.hp > 0 && i !== B.activeIdx)),
+    foes:!!(B && ((B.foes || []).some(c=>c.mon && c.mon.hp > 0) ||
+      (B.bench && B.bench.length > 0)))
+  };
+}
+function repairBattleState200(){
+  if(_repairingBattle200 || !G || !B || !B.allies || !B.allies[0] ||
+     !B.allies[0].mon || !Array.isArray(G.team)) return false;
+  _repairingBattle200 = true;
+  try{
+    for(const m of G.team) finiteHp200(m);
+    for(const c of (B.allies || []).concat(B.foes || [])){
+      if(c && c.mon) finiteHp200(c.mon);
+      normalizeTrap200(c);
+    }
+    for(const m of (B.bench || [])) finiteHp200(m);
+
+    const activeMon = B.allies[0].mon;
+    const foundIdx = G.team.findIndex(m=>m.uid === activeMon.uid);
+    B.activeIdx = foundIdx; // -1 se incoerente: mostra tutti i vivi
+    const alive = battleAlive200();
+
+    if(B.over){
+      B.pendingSwitch = false;
+      B.targetMove = null;
+      return true;
+    }
+    if(activeMon.hp <= 0){
+      if(!alive.team || !alive.foes){
+        B.pendingSwitch = false;
+        checkBattleEnd();
+      } else {
+        // Recupero crash/stato salvato: scelta obbligatoria sempre
+        // ricostruita, anche se pendingSwitch non era stato impostato.
+        B.pendingSwitch = true;
+        B.targetMove = null;
+        if(!B.switchReason) B.switchReason = "esausto";
+        if((!B._queue || !B._queue.length) &&
+           B._endTurnPending200)
+          B._pausedTurn = true;
+      }
+      return true;
+    }
+    if(B.pendingSwitch && !alive.bench){
+      // Richiesta volontaria senza riserve: non lasciare pannello vuoto.
+      B.pendingSwitch = false;
+      B.switchReason = null;
+      B._pausedTurn = false;
+      B._queue = [];
+    }
+    return true;
+  } finally { _repairingBattle200 = false; }
+}
+
+// Segna se la fine turno deve ancora essere eseguita dopo un
+// eventuale crash/recupero; endTurnStatus la consuma una volta.
+const _executeMoveInner200 = executeMoveInner;
+executeMoveInner = function(actor, target, moveId, opts){
+  if(B && !B.over) B._endTurnPending200 = true;
+  const r = _executeMoveInner200(actor, target, moveId, opts);
+  if(B && B.over){
+    B._endTurnPending200 = false;
+    B.pendingSwitch = false;
+  }
+  return r;
+};
+const _endTurnStatus200 = endTurnStatus;
+endTurnStatus = function(){
+  if(B) B._endTurnPending200 = false;
+  return _endTurnStatus200();
+};
+const _checkBattleEnd200 = checkBattleEnd;
+checkBattleEnd = function(){
+  const r = _checkBattleEnd200();
+  if(B && !B.over) repairBattleState200();
+  if(B && B.over) B.pendingSwitch = false;
+  return r;
+};
+
+// Vista: ripara prima di disegnare e rende il pannello inequivocabile.
+const _viewBattle200 = viewBattle;
+viewBattle = function(){
+  repairBattleState200();
+  let html = _viewBattle200();
+  if(B && B.pendingSwitch && !B.over){
+    html = html.replace('class="battle-wrap',
+      'class="battle-wrap pending-switch200');
+    html = html.replace(
+      "<h3>Scegli il prossimo Pokémon:</h3><div class='battle-panel'>",
+      '<h3 class="forced-title200">Scegli il prossimo Pokémon:</h3>' +
+      '<div class="battle-panel forced-switch200" ' +
+      'role="group" aria-label="Sostituzione obbligatoria">');
+    html = html.replace(/<button onclick="forcedSwitch\((\d+)\)">/g,
+      '<button type="button" class="forced-choice200" ' +
+      'data-team-index="$1" onclick="forcedSwitch($1)">');
+  }
+  return html;
+};
+
+// Render: niente nav/overlay vuoto sopra i pulsanti in battaglia.
+const _render200 = render;
+render = function(){
+  if(screen === "battaglia") repairBattleState200();
+  const r = _render200.apply(this, arguments);
+  try{
+    if(screen === "battaglia" && document.body &&
+       document.body.classList){
+      document.body.classList.add("battle-mode");
+      document.body.classList.remove("dungeon-mode165");
+      if(document.querySelectorAll)
+        document.querySelectorAll(".h114-nav").forEach(el=>{
+          if(el && el.style) el.style.display = "none";
+        });
+      const wrap = document.getElementById("modal-wrap");
+      const modal = document.getElementById("modal");
+      if(wrap && modal && wrap.style &&
+         wrap.style.display === "flex" &&
+         !String(modal.innerHTML || "").trim())
+        wrap.style.display = "none";
+    }
+  }catch(e){}
+  return r;
+};
+
+// Scelta forzata robusta. Delega alla catena esistente (coda,
+// fine turno, PvP host/guest) solo dopo validazione e recupero.
+const _forcedSwitch200 = forcedSwitch;
+forcedSwitch = function(i){
+  if(!B || !G || !Array.isArray(G.team)) return false;
+  repairBattleState200();
+  if(B.over){ B.pendingSwitch = false; render(); return false; }
+  if(B.pvp140 && !B.pvp140.host){
+    _forcedSwitch200(i); // toast esistente, nessuna mutazione guest
+    return false;
+  }
+  const idx = Number(i);
+  const mon = Number.isInteger(idx) ? G.team[idx] : null;
+  if(!mon || mon.hp <= 0 || idx === B.activeIdx){
+    toast("Scegli un Pokémon vivo in panchina.");
+    repairBattleState200();
+    render();
+    return false;
+  }
+  // Una modale vuota/rimasta aperta non deve intercettare la scelta.
+  try{
+    const wrap = document.getElementById("modal-wrap");
+    if(wrap && wrap.style) wrap.style.display = "none";
+  }catch(e){}
+  B.pendingSwitch = true; // la catena esistente la consuma
+  B.targetMove = null;
+  if((!B._queue || !B._queue.length) && B._endTurnPending200)
+    B._pausedTurn = true;
+  _forcedSwitch200(idx);
+  if(B){
+    if(B.over) B.pendingSwitch = false;
+    else repairBattleState200();
+    saveGame(true);
+    render();
+  }
+  return true;
+};
+
+// Salvataggio esistente: B non e' persistita; al rientro il lead
+// deve essere il primo vivo (Azurill/Teddiursa), mai Snorlax esausto.
+// loadGame/startBattle gia' lo fanno: qui si normalizzano solo PS
+// incoerenti e si libera una eventuale battaglia transiente morta.
+const _loadGame200 = loadGame;
+loadGame = function(){
+  const ok = _loadGame200();
+  if(ok && G && Array.isArray(G.team)){
+    for(const m of G.team) finiteHp200(m);
+    if(B) repairBattleState200();
+  }
+  return ok;
 };
 
 // ---------- AVVIO ----------
