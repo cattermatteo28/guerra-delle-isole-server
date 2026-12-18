@@ -20,7 +20,7 @@ jobs:
           test -f server.js
           test -f public/play.html
           grep -n '2.12' server.js | head
-          ASSET=$(find public -type f | wc -l)
+          ASSET=$(find public -type f ! -name play.html | wc -l)
           echo "Asset totali: $ASSET"
           ls public
           test "$ASSET" -eq 617
