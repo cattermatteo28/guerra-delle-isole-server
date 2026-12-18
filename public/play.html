@@ -27304,7 +27304,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.92";
+const APP_VERSION_155 = "1.93";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -34260,6 +34260,54 @@ const PATCH_V192=true;
   ".war133-side:first-child{color:#ffb340}.war133-side.r{color:#c4b5fd}"
  ].join("\n");document.head.appendChild(st);
 }catch(e){}})();
+
+
+// PATCH_V193 — Negozio: una sola card EsploraKit, quella grafica Eevee.
+// Causa duplicato screenshot: la rimozione v1.78 cercava il testo
+// "EsploraKit livello", ma la card reale v1.72 dice "EsploraKit Lv.",
+// quindi la vecchia card con icona zaino emoji restava sopra la
+// feature card Eevee. Ora la vecchia card viene rimossa in modo
+// robusto e la sua tabella livelli 1-7 vive dentro la card Eevee.
+// Header Negozio: HUD sticky opaco, titolo mai sotto l'HUD.
+const PATCH_V193=true;
+(function(){try{
+ if(typeof document==="undefined"||!document.head||!document.createElement)return;
+ const st=document.createElement("style");st.id="css-v193";
+ st.textContent=[
+  "#hud{background:linear-gradient(180deg,rgba(13,20,52,.98),rgba(10,16,40,.97))!important;box-shadow:0 10px 24px rgba(0,0,0,.38);border-bottom:1px solid rgba(255,203,5,.28)}",
+  ".shop193{padding-top:6px}.shop193 .x178-page-title{margin-top:10px;position:relative;z-index:0}",
+  ".x178-feature .kit193-table{grid-column:1/-1;margin-top:4px;border-top:1px solid rgba(255,255,255,.12);padding-top:4px}",
+  ".x178-feature .kit193-table summary{cursor:pointer;font-weight:900;color:#ffcb05;padding:7px 0}",
+  ".x178-feature .kit193-table .kv{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}",
+  ".x178-feature .kit193-table .kv:last-child{border-bottom:none}"
+ ].join("\n");document.head.appendChild(st);
+}catch(e){}})();
+const _viewShop193=viewShop;
+viewShop=function(){
+ let html=_viewShop193();
+ // Estrai la tabella livelli dalla vecchia card prima di rimuoverla.
+ let table="";
+ const dm=html.match(/<details class="v172-kit">[\s\S]*?<\/details>/);
+ if(dm)table=dm[0].replace('class="v172-kit"','class="v172-kit kit193-table"');
+ // Rimuovi la vecchia card EsploraKit con icona zaino emoji
+ // (testo reale "EsploraKit Lv."), qualunque sia la sua forma.
+ html=html.replace(/<div class="card"><div class="kv"><span><b>🎒 EsploraKit (?:Lv\.|livello)[\s\S]*?<\/details><\/div>/,"");
+ html=html.replace(/<div class="card"><h3>🎒 EsploraKit (?:Lv\.|livello)[\s\S]*?<\/div>(?=<section class="card x178-feature">|<div class="card">)/,"");
+ // Integra la tabella nella card Eevee, a tutta larghezza.
+ if(table&&html.includes('ui178/kit.webp')){
+   const marker='<section class="card x178-feature"><img src="ui178/share.webp"';
+   const idx=html.indexOf(marker);
+   if(idx>0){
+     const close=html.lastIndexOf('</section>',idx);
+     if(close>0)html=html.slice(0,close)+table+html.slice(close);
+   }
+ }
+ // Denaro insufficiente chiaro sotto Migliora quando serve.
+ if(G&&G.kit<7&&G.money<KIT_COSTS[G.kit]&&html.includes('ui178/kit.webp'))
+   html=html.replace('Ricarica alla prima esplorazione</p>',
+     'Ricarica alla prima esplorazione</p><p class="small mut">Denaro insufficiente per il Lv. '+(G.kit+1)+'</p>');
+ return '<div class="shop193">'+html+'</div>';
+};
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
