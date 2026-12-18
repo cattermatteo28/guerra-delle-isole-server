@@ -27311,7 +27311,7 @@ const PATCH_V154_DONE = true;
 // fix messaggio PIN. Online-only, salvo Impostazioni/aggiornamenti.
 // =====================================================================
 const PATCH_V155 = true;
-const APP_VERSION_155 = "1.98";
+const APP_VERSION_155 = "1.99";
 let updateInfo155 = null, updateChecking155 = false;
 let lastWarStatus155 = null, lastFinishedCount155 = -1;
 
@@ -34949,6 +34949,475 @@ try{
       "resta bloccata. Pietraeterna e genere sbagliato bloccano come " +
       "nei giochi veri; nelle ramificate scegli sempre tu.</li>";
 }catch(e){}
+
+
+// PATCH_V199 — Tempi evoluzione canonici + incontro tipo fazione nascosto.
+// Evoluzione: mai modale durante la battaglia. Livello/felicita'/mossa
+// nota/strumento tenuto/compagno/condizioni speciali vengono proposti
+// dopo l'aumento di livello; se il livello sale in battaglia, solo a
+// battaglia finita. Mossa usata 20 volte: a fine battaglia. Pietre,
+// Cavo e altri oggetti evolutivi: subito fuori battaglia. Caramella
+// Esperienza/quest/eventi/allenamento che fanno salire di livello fuori
+// battaglia: subito dopo il livello (dopo eventuali mosse da imparare).
+// Scheda, caricamento, Box->squadra, MT e strumento dato non aprono piu'
+// da soli la schermata: preparano l'evoluzione per il prossimo trigger.
+// Eccezione anti-blocco: a Lv.100, dove non esiste un prossimo livello,
+// la proposta arriva a fine battaglia o con Caramella Esperienza.
+// Incontro nascosto (mai spiegato in UI/manuale): giorni 1-10, sorteggio
+// personale 30% a inizio dungeon; se vinto, l'erba alta funziona come
+// sempre e a ogni incontro scattato c'e' 20% di specie del tipo fazione
+// del giocatore, altrimenti pool normale. Nessuno spawn garantito:
+// al massimo UN Pokemon tipo fazione tramite questo ramo per dungeon;
+// appena appare l'effetto si esaurisce fino alla giornata successiva,
+// indipendentemente da sconfitta, fuga o cattura. Giorno dopo nuovo
+// sorteggio 30% se entro il giorno 10. Rarita', livello, Alfa e
+// cromatico restano normali.
+// Online: sorteggio nel dungeon personale salvato, mappa condivisa
+// invariata; ogni giocatore ha il proprio esito.
+const PATCH_V199 = true;
+
+function ensure199(){
+  if(!G) return null;
+  if(!G.v199 || typeof G.v199 !== "object")
+    G.v199 = {allowed:{}, deferred:[]};
+  if(!G.v199.allowed || typeof G.v199.allowed !== "object")
+    G.v199.allowed = {};
+  if(!Array.isArray(G.v199.deferred)) G.v199.deferred = [];
+  if(!Array.isArray(G.pendingEvo)) G.pendingEvo = [];
+  if(!Array.isArray(G.pendingMoves)) G.pendingMoves = [];
+  return G.v199;
+}
+function modalOpen199(){
+  try{
+    const el = document.getElementById("modal-wrap");
+    return !!(el && el.style && el.style.display === "flex");
+  }catch(e){ return false; }
+}
+function inBattle199(){ return !!B; } // screen resta "battaglia" durante closeBattle
+function ready199(mon, viaItem){
+  return !!(mon && findMon(mon.uid) && eligibleEvos(mon, viaItem).length);
+}
+function defer199(mon){
+  if(!G || !mon) return false;
+  const st = ensure199();
+  delete st.allowed[mon.uid];
+  G.pendingEvo = G.pendingEvo.filter(x=>x !== mon.uid);
+  if(ready199(mon) && !st.deferred.includes(mon.uid))
+    st.deferred.push(mon.uid);
+  return st.deferred.includes(mon.uid);
+}
+function allow199(mon, trigger, viaItem){
+  if(!G || !mon || !ready199(mon, viaItem)) return false;
+  const st = ensure199();
+  st.deferred = st.deferred.filter(x=>x !== mon.uid);
+  if(!G.pendingEvo.includes(mon.uid)) G.pendingEvo.push(mon.uid);
+  st.allowed[mon.uid] = {trigger:trigger || "level",
+    level:mon.level, day:G.day, viaItem:viaItem || null};
+  return true;
+}
+function prune199(){
+  if(!G) return [];
+  const st = ensure199();
+  const kept = [];
+  for(const uid of G.pendingEvo.slice()){
+    const mon = findMon(uid);
+    if(!mon){ delete st.allowed[uid]; continue; }
+    const via = (_evoViaItem && uid === G.pendingEvo[0])
+      ? _evoViaItem : (st.allowed[uid] && st.allowed[uid].viaItem);
+    if(st.allowed[uid] || via){
+      if(ready199(mon, via)) kept.push(uid);
+      else { delete st.allowed[uid]; defer199(mon); }
+    } else defer199(mon);
+  }
+  G.pendingEvo = kept;
+  st.deferred = st.deferred.filter((uid,i,a)=>
+    a.indexOf(uid) === i && findMon(uid) && !kept.includes(uid));
+  return kept;
+}
+function allowedPending199(){ return prune199().length > 0; }
+function scheduleEvolution199(){
+  if(!G || inBattle199()) return false;
+  setTimeout(function(){
+    if(!G || inBattle199() || modalOpen199()) return;
+    if(window._eventMandatory119) return;
+    if(X && X.campPending120) return;
+    if(typeof colossoMandatory196 === "function" &&
+       colossoMandatory196()) return;
+    if(G.pendingMoves && G.pendingMoves.length){
+      promptMoveLearn(); return;
+    }
+    if(allowedPending199()) promptEvolution();
+  }, 0);
+  return true;
+}
+
+// Gate unico: nessuna schermata evoluzione in battaglia e nessuna
+// proposta senza trigger valido (livello, fine battaglia, oggetto).
+const _promptEvolution199 = promptEvolution;
+promptEvolution = function(){
+  if(!G || inBattle199()) return false;
+  const allowed = prune199();
+  if(!allowed.length) return false;
+  // La prima consentita va in testa; le differite non bloccano la coda.
+  G.pendingEvo = allowed;
+  _promptEvolution199();
+  return true;
+};
+let _evoFlow199 = false;
+afterEvolutionFlow = function(){
+  _evoFlow199 = true;
+  try{
+    closeModal(); saveGame(true);
+    if(G.pendingMoves.length) promptMoveLearn();
+    else if(allowedPending199()) promptEvolution();
+    else if(X) go("esplora");
+    else go("villaggio");
+  } finally { _evoFlow199 = false; }
+};
+const _doEvolution199 = doEvolution;
+doEvolution = function(evoId){
+  const uid = G && G.pendingEvo && G.pendingEvo[0];
+  const mon = uid && findMon(uid);
+  _evoFlow199 = true;
+  try{ _doEvolution199(evoId); }
+  finally{ _evoFlow199 = false; }
+  if(G && uid){
+    const st = ensure199();
+    delete st.allowed[uid];
+    if(mon && findMon(uid)){
+      // "Non ora" e catene evolutive: prossimo livello/trigger, mai subito.
+      if(!evoId || ready199(mon)) defer199(mon);
+    }
+    prune199();
+  }
+};
+// Chiusura manuale della modale evoluzione = rimanda, non riapre subito.
+// Chiusura di una modale riepilogo dopo un livello fuori battaglia:
+// propone l'evoluzione consentita appena la schermata si libera.
+const _closeModal199 = closeModal;
+closeModal = function(){
+  let closingEvolution = false;
+  try{
+    const el = document.getElementById("modal");
+    closingEvolution = !!(el && modalOpen199() &&
+      String(el.innerHTML || "").includes("sta per evolversi"));
+  }catch(e){}
+  const r = _closeModal199();
+  if(closingEvolution && !_evoFlow199 && G && G.pendingEvo.length){
+    const mon = findMon(G.pendingEvo[0]);
+    if(mon) defer199(mon);
+  } else if(!modalOpen199()) scheduleEvolution199();
+  return r;
+};
+
+// Livello: trigger principale. In battaglia resta in coda fino a
+// closeBattle; fuori battaglia (quest/eventi/allenamento/Caramella)
+// viene proposto subito dopo mosse/modale riepilogo.
+const _gainExp199 = gainExp;
+gainExp = function(mon, amount){
+  const before = mon ? mon.level : 0;
+  const wasBattle = inBattle199();
+  const r = _gainExp199(mon, amount);
+  if(G && mon && findMon(mon.uid)){
+    if(mon.level > before && ready199(mon)){
+      allow199(mon, wasBattle ? "battle-level" : "level");
+      if(!wasBattle) scheduleEvolution199();
+    } else if(ready199(mon) && !ensure199().allowed[mon.uid]){
+      defer199(mon);
+    }
+    prune199();
+  }
+  return r;
+};
+// Mossa speciale usata 20 volte: canonico a fine battaglia, anche
+// senza aumento di livello. Il gate impedisce la modale in battaglia.
+const _executeMoveInner199 = executeMoveInner;
+executeMoveInner = function(actor, target, moveId, opts){
+  const r = _executeMoveInner199(actor, target, moveId, opts);
+  const mon = actor && actor.isPlayer ? actor.mon : null;
+  if(G && mon && findMon(mon.uid) && ready199(mon)){
+    const used = Object.values(EVO_USED198).some(u=>
+      String(u.move) === String(moveId) &&
+      evoMoveUses198(mon, u.move) >= u.uses);
+    if(used) allow199(mon, "battle-end");
+    else if(!ensure199().allowed[mon.uid]) defer199(mon);
+  }
+  return r;
+};
+// Felicita', allenamento senza livello, MT, strumento dato e
+// Box->squadra preparano soltanto: niente schermata immediata.
+const _addHappiness199 = addHappiness;
+addHappiness = function(mon, n){
+  const r = _addHappiness199(mon, n);
+  if(G && mon && findMon(mon.uid) && ready199(mon) &&
+     !ensure199().allowed[mon.uid]) defer199(mon);
+  prune199();
+  return r;
+};
+const _trainMon199 = trainMon;
+trainMon = function(u, skipConfirm){
+  const r = _trainMon199(u, skipConfirm);
+  prune199();
+  return r;
+};
+for(const fnName199 of ["boxToTeam","giveHeld","teachTmChoose",
+                        "teachTmReplace"]){
+  const original199 = window[fnName199];
+  if(typeof original199 === "function"){
+    window[fnName199] = function(){
+      const r = original199.apply(this, arguments);
+      prune199();
+      return r;
+    };
+  }
+}
+// Scheda: mostra sempre i dettagli e la condizione, non evolve da sola.
+showMonDetail = function(u){
+  const mon = findMon(u);
+  if(!mon) return;
+  if(ready199(mon) && !ensure199().allowed[mon.uid]) defer199(mon);
+  showModal(monDetailHtml(mon));
+};
+// Oggetti evolutivi: subito fuori battaglia; in battaglia non si usano
+// e non vengono consumati.
+const _useEvoItem199 = useEvoItem;
+useEvoItem = function(itemId, u){
+  const mon = findMon(u);
+  if(inBattle199()){
+    toast("✨ Le pietre e gli oggetti evolutivi si usano fuori dalla battaglia.");
+    return;
+  }
+  if(mon) allow199(mon, "item", itemId);
+  const r = _useEvoItem199(itemId, u);
+  prune199();
+  return r;
+};
+// Caramella Esperienza: livello fuori battaglia = evoluzione subito
+// (flusso esistente dopo le mosse). A Lv.100 resta il controllo
+// evoluzione senza consumare la caramella se non c'e' livello da dare.
+const _useItemOn199 = useItemOn;
+useItemOn = function(itemId, u){
+  const mon = findMon(u);
+  if(itemId === "caramellaExp" && mon && mon.level >= 100 &&
+     !inBattle199()){
+    if(ready199(mon)){
+      allow199(mon, "item-level");
+      closeModal();
+      if(G.pendingMoves.length) promptMoveLearn();
+      else promptEvolution();
+    } else toast("Lv. massimo già raggiunto.");
+    return;
+  }
+  const r = _useItemOn199(itemId, u);
+  prune199();
+  return r;
+};
+// Quest/missioni: le ricompense attuali danno oggetti (anche Caramella);
+// se una quest concede esperienza/livello, gainExp fuori battaglia ha
+// gia' marcato il trigger immediato. Qui si libera solo la coda valida.
+const _claimMission199 = claimMission;
+claimMission = function(i, auto){
+  const r = _claimMission199(i, auto);
+  prune199();
+  if(r && !auto) scheduleEvolution199();
+  return r;
+};
+// Continuazioni: le differite non devono bloccare navigazione/modali.
+continueEvent = function(){
+  closeModal();
+  if(screen === "battaglia") return;
+  if(G.pendingMoves.length){ promptMoveLearn(); return; }
+  if(allowedPending199()){ promptEvolution(); return; }
+  if(screen === "esplora") render();
+};
+continuePending118 = function(){
+  closeModal();
+  if(G && G.pendingMoves && G.pendingMoves.length){
+    promptMoveLearn(); return;
+  }
+  if(G && allowedPending199()){ promptEvolution(); return; }
+  render();
+};
+continueTraining110 = function(){
+  closeModal();
+  if(G.pendingMoves.length){ promptMoveLearn(); return; }
+  if(allowedPending199()){ promptEvolution(); return; }
+  _fromTraining110 = false;
+  go("allenamento");
+};
+const _resolveMoveLearn199 = resolveMoveLearn;
+resolveMoveLearn = function(idx){
+  const r = _resolveMoveLearn199(idx);
+  prune199();
+  if(G && !G.pendingMoves.length && !allowedPending199() &&
+     !modalOpen199() && !inBattle199()){
+    if(typeof tournament135 === "function" && tournament135() &&
+       !tournament135().completed && G.day >= WAR_DURATION)
+      go("torneo135");
+    else if(_fromTraining110){ _fromTraining110 = false; go("allenamento"); }
+    else if(X) go("esplora");
+    else go("villaggio");
+  }
+  return r;
+};
+startDay115 = function(){
+  closeModal();
+  go("villaggio");
+  if(G.pendingMoves && G.pendingMoves.length){ promptMoveLearn(); return; }
+  if(allowedPending199()) promptEvolution();
+};
+// Fine battaglia: le consentite (livello in battaglia/mossa 20 usi)
+// vengono proposte dal flusso originale; le differite vengono messe
+// da parte temporaneamente per non bloccare rientro/sconfitta/torneo.
+const _closeBattle199 = closeBattle;
+closeBattle = function(){
+  if(G){
+    ensure199();
+    // Anti-blocco Lv.100: nessun prossimo livello possibile.
+    for(const mon of (G.team || []).concat(G.box || []))
+      if(mon.level >= 100 && ready199(mon))
+        allow199(mon, "battle-end-lv100");
+    prune199();
+  }
+  const deferred = G ? ensure199().deferred.slice() : [];
+  const r = _closeBattle199();
+  if(G){
+    const st = ensure199();
+    for(const uid of deferred)
+      if(findMon(uid) && !st.deferred.includes(uid) &&
+         !G.pendingEvo.includes(uid)) st.deferred.push(uid);
+    prune199();
+  }
+  return r;
+};
+// Testi condizione coerenti coi nuovi tempi.
+const _evoOptions199 = evoOptions;
+evoOptions = function(mon, viaItem){
+  const out = _evoOptions199(mon, viaItem);
+  for(const o of out){
+    if(o.condNote){
+      o.condNote = o.condNote
+        .replace("(pronta subito)", "(proposta dopo il prossimo aumento di livello)")
+        .replace("pronta subito dalla scheda", "proposta dopo il prossimo aumento di livello")
+        .replace(": pronta subito, oppure", ": proposta dopo il prossimo aumento di livello, oppure")
+        .replace("(presente: pronta subito)", "(presente: proposta dopo il prossimo aumento di livello)");
+      const key = String(mon.sp) + ">" + o.to;
+      if(EVO_USED198[key] && !o.condNote.includes("fine battaglia"))
+        o.condNote += " · proposta a fine battaglia";
+    }
+  }
+  return out;
+};
+for(const id199 of ["artiglioaffilato","zannaffilata","dolcetto"]){
+  if(ITEMS[id199])
+    ITEMS[id199].desc = ITEMS[id199].desc.replace(
+      "qui: subito dalla scheda",
+      "qui: proposta dopo il prossimo aumento di livello");
+}
+try{
+  const sec199 = MANUAL176.find(x=>x.id === "cattura");
+  if(sec199){
+    sec199.body = sec199.body.replace(
+      "felicità immediata alla soglia, mossa nota, strumento tenuto e compagno in squadra proposti dalla scheda",
+      "felicità, mossa nota, strumento tenuto e compagno in squadra proposti dopo il prossimo aumento di livello");
+    if(!sec199.body.includes("Tempi di evoluzione"))
+      sec199.body += "<li><b>Tempi di evoluzione:</b> mai durante la " +
+        "battaglia. Se un Pokémon sale di livello in battaglia, la " +
+        "schermata di evoluzione arriva a battaglia finita; fuori " +
+        "battaglia arriva subito dopo l'aumento di livello, anche da " +
+        "quest, eventi, allenamento o Caramella Esperienza. Pietre, " +
+        "Cavo e oggetti evolutivi agiscono subito fuori battaglia. " +
+        "Felicità, mossa nota, strumento tenuto e compagno in squadra " +
+        "aspettano il prossimo aumento di livello; le mosse da usare " +
+        "20 volte propongono l'evoluzione a fine battaglia. A Lv.100, " +
+        "dove non c'è un prossimo livello, la proposta arriva a fine " +
+        "battaglia o con una Caramella Esperienza.</li>";
+  }
+}catch(e){}
+
+// ---------- incontro tipo fazione nascosto ----------
+function ownTypeRoll199(r){ return r < 0.30; }
+function ownTypeBranch199(r){ return r < 0.20; }
+function ensureOwnType199(d){
+  if(!d || !G) return null;
+  const day = d.day || G.day;
+  if(day < 1 || day > 10) return null;
+  if(d.ownType199 && d.ownType199.day === day &&
+     typeof d.ownType199.won === "boolean") return d.ownType199;
+  d.ownType199 = {day:day, won:ownTypeRoll199(Math.random()),
+    rolled:true, used:false};
+  return d.ownType199;
+}
+const _generateDungeon199 = generateDungeon;
+generateDungeon = function(day){
+  const d = _generateDungeon199(day);
+  ensureOwnType199(d);
+  return d;
+};
+const _startExploration199 = startExploration;
+startExploration = function(){
+  const r = _startExploration199.apply(this, arguments);
+  if(G && X && X.day === G.day && ensureOwnType199(X)) saveGame(true);
+  return r;
+};
+let _grassEncounter199 = false;
+const _handleTile199 = handleTile;
+handleTile = function(cell){
+  const wasGrass = !!(cell && cell.t === "grass");
+  if(wasGrass) _grassEncounter199 = true;
+  try{ return _handleTile199(cell); }
+  finally{ if(wasGrass) _grassEncounter199 = false; }
+};
+const _pickWildSpecies199 = pickWildSpecies;
+pickWildSpecies = function(env, rareBoost, level){
+  if(_grassEncounter199 && G && X && G.day >= 1 && G.day <= 10){
+    const st = ensureOwnType199(X);
+    if(st && st.won && !st.used && ownTypeBranch199(Math.random())){
+      const coherent = sp=>level === undefined ||
+        levelCoherent(sp, level);
+      let pool = wildPoolFor([G.factionType]).filter(coherent);
+      if(!pool.length)
+        pool = ALL_SPECIES.filter(sp=>
+          sp.tipi.includes(G.factionType) && poolGate116(sp) &&
+          coherent(sp) && sp.bst <= bstCapByDay() + 80);
+      if(pool.length){
+        const picked199 = pickWeightedSpecies(pool, rareBoost);
+        st.used = true; // appare: effetto esaurito per oggi, esito irrilevante
+        saveGame(true);
+        return picked199;
+      }
+    }
+  }
+  return _pickWildSpecies199(env, rareBoost, level);
+};
+// Caricamento: vecchie code senza trigger diventano differite; quelle
+// da aumento di livello conservano il contesto e restano proponibili.
+// Dungeon gia' iniziato giorni 1-10: sorteggio personale una sola volta.
+const _loadGame199 = loadGame;
+loadGame = function(){
+  const ok = _loadGame199();
+  if(ok && G){
+    ensure199();
+    for(const uid of G.pendingEvo.slice()){
+      const mon = findMon(uid);
+      const ctx = G.v118 && G.v118.evoContext &&
+        G.v118.evoContext[uid];
+      if(mon && ctx) allow199(mon, "level");
+      else if(mon) defer199(mon);
+    }
+    prune199();
+    const d = X || G.dungeon;
+    if(d && d.day === G.day && ensureOwnType199(d)) saveGame(true);
+  }
+  return ok;
+};
+const _continueGame199 = continueGame;
+continueGame = function(){
+  const r = _continueGame199();
+  prune199();
+  scheduleEvolution199();
+  return r;
+};
 
 // ---------- AVVIO ----------
 document.title=GAME_TITLE;
