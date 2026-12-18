@@ -31,3 +31,4 @@ jobs:
           git add -A
           git commit -m "v2.12: server e asset completi"
           git push
+
