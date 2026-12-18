@@ -1,0 +1,32 @@
+name: Extract v1.97
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract server and complete assets
+        run: |
+          set -e
+          rm -rf /tmp/extracted
+          mkdir -p /tmp/extracted
+          unzip -q guerra-delle-isole-server-online-v197.zip -d /tmp/extracted
+          find /tmp/extracted -maxdepth 3 -type f | sort | head -100
+          SERVER_JS=$(find /tmp/extracted -type f -name server.js | head -1)
+          test -n "$SERVER_JS"
+          SRC=$(dirname "$SERVER_JS")
+          echo "Server source: $SRC"
+          rm -rf public/assets
+          cp -a "$SRC"/. .
+          rm -f guerra-delle-isole-server-online-v197.zip
+          rm -rf .github/workflows/extract-v197.yml
+          grep -n 'const VERSION' server.js | head -5
+          find public/assets -type f | wc -l
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'v1.97: server e asset completi'
+          git push
